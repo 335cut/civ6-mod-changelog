@@ -35,7 +35,7 @@ export const ModOverviewBanner: React.FC<ModOverviewBannerProps> = ({
         <div className="overview-top">
           <div>
             <div className="overview-kicker">
-              Civilization VI · Team PVP Balanced All-in-One
+              Civilization VI · New Team PVP CN
             </div>
             <h1 className="overview-title">版本更新日志</h1>
             <p className="overview-desc">{MOD_METADATA.description}</p>

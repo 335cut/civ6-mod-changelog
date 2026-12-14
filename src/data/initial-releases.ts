@@ -6,6 +6,42 @@ import type { ReleaseEntry } from '../types/changelog';
  */
 export const INITIAL_RELEASES: ReleaseEntry[] = [
   {
+    id: 'rel-v1-0-1',
+    version: 'v1.0.1',
+    date: '2026-12-14',
+    title: '正式更名为 New Team PVP CN · 全部结社四途径 100% 必触发',
+    summary:
+      '正式启用模组新名称「New Team PVP CN」，完善四分包复用说明与社区致敬感谢名单，并将全部秘密结社调整为对标纷争的四途径 100% 必触发机制。',
+    module: 'all-in-one',
+    isPinned: true,
+    changes: [
+      {
+        id: 'chg-v1-0-1-1',
+        type: 'changed',
+        module: 'all-in-one',
+        target: '模组更名与致敬名单',
+        content:
+          '模组正式更名为「New Team PVP CN」，在模组简介中明确列示复用的 4 个原工坊分包（基础 4.86 / 结社 3.93 / 行业 1.01 / 地图 4.61），并补充完整致敬与特别感谢名单（红魔族首席魔法师、BBG、BBS、纷争时代、号码菌、zpMod 及全体测试玩家）。',
+      },
+      {
+        id: 'chg-v1-0-1-2',
+        type: 'balanced',
+        module: 'secret-societies',
+        target: '全部结社 100% 触发',
+        content:
+          '对标纷争规则，将所有秘密结社由原先仅「向城邦派遣使者」触发，调整为四途径全触发（清除蛮族营地、探索部落村庄、发现自然奇观、向城邦派遣使者），四项基础触发值均设为 10000 彻底抵消多人衰减，确保所有玩家 100% 必触发。',
+      },
+      {
+        id: 'chg-v1-0-1-3',
+        type: 'added',
+        module: 'secret-societies',
+        target: '第三方结社触发同步',
+        content:
+          '新增 SQLite 触发器 TRG_NewTeamPVPCN_SecretSocietyFullTrigger，即使同开且晚于本模组加载的第三方自制结社（如鎏金丰饶会、苍白救赎会等），也会自动同步为四途径 100% 必触发。',
+      },
+    ],
+  },
+  {
     id: 'rel-v1-0-0',
     version: 'v1.0.0',
     date: '2026-12-14',
@@ -13,7 +49,6 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     summary:
       '完成基础 4.86、结社 3.93、行业 1.01 与地图 4.61 的单一模组本地整合，补齐自动勾选垄断模式配置并修复科技树「批量生产」不显示造船厂的问题。',
     module: 'all-in-one',
-    isPinned: true,
     changes: [
       {
         id: 'chg-v1-0-0-1',
