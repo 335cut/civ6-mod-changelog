@@ -9,9 +9,9 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     id: 'rel-v1-0-1',
     version: 'v1.0.1',
     date: '2026-12-14',
-    title: 'New Team PVP CN 更新 · 全结社 100% 触发与马其顿重做',
+    title: 'New Team PVP Balanced CN 更新 · 全结社 100% 触发与马其顿重做',
     summary:
-      '模组正式更名为「New Team PVP CN」，将全部秘密结社调整为四途径 100% 必触发，并重做马其顿文明与亚历山大领袖能力。',
+      '模组正式更名为「New Team PVP Balanced CN（4合一整合包）」，将全部秘密结社调整为四途径 100% 必触发，并重做马其顿文明与亚历山大领袖能力。',
     module: 'all-in-one',
     isPinned: true,
     changes: [
@@ -21,7 +21,7 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         module: 'all-in-one',
         target: '模组更名与简介',
         content:
-          '模组正式更名为「New Team PVP CN」，完善简介中的四分包复用说明（基础 4.86 / 结社 3.93 / 行业 1.01 / 地图 4.61）与致敬感谢名单。',
+          '模组正式更名为「New Team PVP Balanced CN 1.01（4合一整合包）」，采用金色高亮标题样式，完善简介中的四分包复用说明（基础 4.86 / 结社 3.93 / 行业 1.01 / 地图 4.61）与致敬感谢名单。',
       },
       {
         id: 'chg-v1-0-1-2',

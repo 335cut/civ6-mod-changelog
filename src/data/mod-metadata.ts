@@ -12,10 +12,10 @@ import type {
  * NOTE: 内容直接对应本地 TeamPVP_Balanced_AllInOne.modinfo，作为站点头部与侧栏展示基线。
  */
 export const MOD_METADATA: ModMetadata = {
-  name: 'New Team PVP CN',
-  shortName: 'New Team PVP CN',
+  name: 'New Team PVP Balanced CN（4合一整合包）',
+  shortName: 'New Team PVP Balanced CN',
   guid: 'c9e4b71a-3d82-4f5c-a610-7b2e94d8f305',
-  authors: 'New Team PVP CN 维护组（基于红魔族首席魔法师原作整合续更）',
+  authors: 'New Team PVP Balanced CN 维护组（基于红魔族首席魔法师原作整合续更）',
   specialThanks:
     '红魔族首席魔法师 · BBG · BBS · 号码菌 · zpMod · 全体测试与反馈玩家',
   description:
