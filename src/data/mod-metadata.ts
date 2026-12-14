@@ -17,7 +17,7 @@ export const MOD_METADATA: ModMetadata = {
   guid: 'c9e4b71a-3d82-4f5c-a610-7b2e94d8f305',
   authors: 'New Team PVP CN 维护组（基于红魔族首席魔法师原作整合续更）',
   specialThanks:
-    '红魔族首席魔法师 · BBG · BBS · 纷争时代(CHS-PVP/AOC) · 号码菌 · zpMod · 全体测试与反馈玩家',
+    '红魔族首席魔法师 · BBG · BBS · 号码菌 · zpMod · 全体测试与反馈玩家',
   description:
     '复用并严格保序整合 Team PVP Balanced 基础 4.86、结社 3.93、行业 1.01 与地图 4.61 的续更整合版，自动启用秘密结社与垄断模式，全结社四途径 100% 必触发。',
   installNotice:
