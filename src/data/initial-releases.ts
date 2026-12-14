@@ -9,9 +9,9 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     id: 'rel-v1-0-1',
     version: 'v1.0.1',
     date: '2026-12-14',
-    title: '正式更名为 New Team PVP CN · 全部结社四途径 100% 必触发',
+    title: '更名为 New Team PVP CN · 全结社 100% 触发与马其顿重做',
     summary:
-      '正式启用模组新名称「New Team PVP CN」，完善四分包复用说明与社区致敬感谢名单，并将全部秘密结社调整为对标纷争的四途径 100% 必触发机制。',
+      '正式启用模组新名称「New Team PVP CN」，完善四分包复用说明与社区致敬名单；全部秘密结社改为对标纷争的四途径 100% 必触发；重做马其顿文明与亚历山大领袖能力。',
     module: 'all-in-one',
     isPinned: true,
     changes: [
@@ -38,6 +38,22 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         target: '第三方结社触发同步',
         content:
           '新增 SQLite 触发器 TRG_NewTeamPVPCN_SecretSocietyFullTrigger，即使同开且晚于本模组加载的第三方自制结社（如鎏金丰饶会、苍白救赎会等），也会自动同步为四途径 100% 必触发。',
+      },
+      {
+        id: 'chg-v1-0-1-4',
+        type: 'added',
+        module: 'base',
+        target: '马其顿 · 希腊文化融合',
+        content:
+          '文明能力「希腊文化融合」在保留原有占领城市触发尤里卡/鼓舞的基础上，新增：建造军营与剧院广场区域时 +25% 生产力。',
+      },
+      {
+        id: 'chg-v1-0-1-5',
+        type: 'balanced',
+        module: 'base',
+        target: '亚历山大 · 直至世界尽头',
+        content:
+          '移除原「解锁雇佣兵后大将军点数 +35%、解锁民族主义后 +50%」；改为：近战与重骑兵单位在攻击相同兵种目标时 +2 战斗力；解锁「军事传统」市政后额外获得 +20% 大将军点数（不含项目提供的大将军点数）。',
       },
     ],
   },
