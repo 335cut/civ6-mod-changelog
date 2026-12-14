@@ -1,0 +1,99 @@
+/**
+ * 更新日志站点的核心领域类型定义
+ */
+
+/** 模组功能子模块分类 */
+export type ModuleCategory =
+  | 'all-in-one'
+  | 'base'
+  | 'secret-societies'
+  | 'monopolies'
+  | 'map';
+
+/** 单条更新记录的变更语义类型 */
+export type ChangeType = 'added' | 'balanced' | 'changed' | 'fixed' | 'removed';
+
+/** 页面主题模式 */
+export type ThemeMode = 'light' | 'dark';
+
+/** 导入/导出支持的格式类型 */
+export type ExportFormat = 'json' | 'typescript' | 'markdown' | 'bbcode';
+
+/** 单条变更条目 */
+export interface ChangeItem {
+  /** 唯一标识，用于稳定列表 key 与编辑定位 */
+  id: string;
+  /** 变更类型（新增 / 平衡 / 调整 / 修复 / 移除） */
+  type: ChangeType;
+  /** 所属子模块 */
+  module: ModuleCategory;
+  /** 可选的影响主体标签，例如文明、建筑或机制名 */
+  target?: string;
+  /** 变更详细说明 */
+  content: string;
+}
+
+/** 单个版本的发布日志 */
+export interface ReleaseEntry {
+  /** 唯一标识，用于锚点跳转与更新定位 */
+  id: string;
+  /** 版本号文本，例如 v1.0.0 或 基础 4.86 */
+  version: string;
+  /** 发布日期，推荐使用 YYYY-MM-DD 格式 */
+  date: string;
+  /** 版本标题 */
+  title: string;
+  /** 版本简短摘要 */
+  summary: string;
+  /** 版本归属主模块 */
+  module: ModuleCategory;
+  /** 是否在时间线中置顶突出展示 */
+  isPinned?: boolean;
+  /** 该版本包含的全部变更条目 */
+  changes: ChangeItem[];
+}
+
+/** 整合包收录的原工坊子模组元信息 */
+export interface SubModReference {
+  id: ModuleCategory;
+  name: string;
+  shortName: string;
+  version: string;
+  workshopId: string;
+  summary: string;
+}
+
+/** 整合包全局元信息 */
+export interface ModMetadata {
+  name: string;
+  shortName: string;
+  guid: string;
+  authors: string;
+  specialThanks: string;
+  description: string;
+  installNotice: string;
+  subMods: SubModReference[];
+}
+
+/** 百科外隐藏机制与建房须知条目 */
+export interface HiddenRuleItem {
+  id: string;
+  category: 'base-mechanics' | 'map-notes';
+  indexLabel: string;
+  content: string;
+}
+
+/** 模块视觉与文案配置 */
+export interface CategoryMeta {
+  id: ModuleCategory;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+/** 变更类型视觉与文案配置 */
+export interface ChangeTypeMeta {
+  id: ChangeType;
+  label: string;
+  shortLabel: string;
+}
