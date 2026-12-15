@@ -5,6 +5,7 @@ import {
   BookOpenIcon,
   DownloadIcon,
   LogOutIcon,
+  MessageSquareIcon,
   MoonIcon,
   PlusIcon,
   ShieldIcon,
@@ -21,6 +22,7 @@ interface HeaderBarProps {
   onOpenNewRelease: () => void;
   onOpenImportExport: () => void;
   onOpenHiddenRules: () => void;
+  onOpenFeedback: () => void;
   onLogoutAdmin: () => void;
 }
 
@@ -38,6 +40,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenNewRelease,
   onOpenImportExport,
   onOpenHiddenRules,
+  onOpenFeedback,
   onLogoutAdmin,
 }) => {
   return (
@@ -76,6 +79,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={onOpenFeedback}
+            title="提交 Bug 反馈、平衡增强建议或查看处理进度"
+          >
+            <MessageSquareIcon />
+            <span className="hide-on-mobile">反馈建议</span>
+          </button>
+
           <button
             type="button"
             className="btn"

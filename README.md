@@ -42,10 +42,12 @@ npm run preview
 
 ## 权限与安全说明
 
-- **线上普通访客（默认只读）**：线上生产构建自动隐藏「发布新版本」「导入 / 导出」「编辑」「置顶」「删除」等一切写操作控件，普通群友仅可浏览更新日志、查看领袖前后对比图、检索隐藏机制与复制版本分享链接。
-- **管理员维护方式（二选一）**：
-  1. **推荐（本地维护 + GitHub 权限发布）**：本地运行 `npm run dev` 会自动启用管理员工具栏，编辑日志并导出覆盖 `src/data/initial-releases.ts`，提交并推送至 GitHub 仓库后由 GitHub Actions 自动发布；
-  2. **可选（线上口令解锁）**：在 GitHub 仓库 `Settings → Secrets and variables → Actions` 新增名为 `VITE_ADMIN_PASSCODE_HASH` 的 Secret（填入自定义管理员口令的 64 位小写 SHA-256 哈希），重新部署后管理员可通过在网址末尾加 `?admin=1` 或按快捷键 `Ctrl + Shift + L` 验密解锁当前会话。
+- **权限与安全说明**：
+  - **线上普通访客（默认只读）**：线上生产构建自动隐藏「发布新版本」「导入 / 导出」「编辑」「置顶」「删除」等一切写操作控件，普通群友仅可浏览更新日志、查看领袖前后对比图、检索隐藏机制、复制版本分享链接，以及通过「反馈建议」窗口提交 Bug / 平衡建议或查看公开进度。
+  - **玩家反馈窗口与直传升级**：默认开箱支持「前往 GitHub 预填提交 Issue」+「一键复制规范模板发群/发评论」，并在「反馈进度」标签页只读同步仓库公开 Issues；如后续希望网页内直接无账号提交，在 GitHub 仓库 Secrets 配置 `VITE_FEEDBACK_ENDPOINT`（支持 Formspree / Web3Forms / 自建 FastAPI 后端）即可自动开启「直接在线提交」按钮。
+  - **管理员维护方式（二选一）**：
+    1. **推荐（本地维护 + GitHub 权限发布）**：本地运行 `npm run dev` 会自动启用管理员工具栏，编辑日志并导出覆盖 `src/data/initial-releases.ts`，提交并推送至 GitHub 仓库后由 GitHub Actions 自动发布；
+    2. **可选（线上口令解锁）**：在 GitHub 仓库 `Settings → Secrets and variables → Actions` 新增名为 `VITE_ADMIN_PASSCODE_HASH` 的 Secret（填入自定义管理员口令的 64 位小写 SHA-256 哈希），重新部署后管理员可通过在网址末尾加 `?admin=1` 或按快捷键 `Ctrl + Shift + L` 验密解锁当前会话。
 
 ## 日常维护工作流
 

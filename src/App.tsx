@@ -22,6 +22,9 @@ const ImportExportModal = lazy(
 const HiddenRulesDrawer = lazy(
   () => import('./components/HiddenRulesDrawer')
 );
+const FeedbackModal = lazy(
+  () => import('./components/FeedbackModal')
+);
 const AdminLoginModal = lazy(
   () => import('./components/AdminLoginModal')
 );
@@ -73,6 +76,7 @@ export function App() {
   }>({ open: false, release: null });
   const [importExportOpen, setImportExportOpen] = useState(false);
   const [hiddenRulesOpen, setHiddenRulesOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -262,6 +266,7 @@ export function App() {
           }
         }}
         onOpenHiddenRules={() => setHiddenRulesOpen(true)}
+        onOpenFeedback={() => setFeedbackOpen(true)}
         onLogoutAdmin={handleLogoutAdmin}
       />
 
@@ -367,6 +372,14 @@ export function App() {
 
         {hiddenRulesOpen && (
           <HiddenRulesDrawer onClose={() => setHiddenRulesOpen(false)} />
+        )}
+
+        {feedbackOpen && (
+          <FeedbackModal
+            latestVersion={latestVersionLabel}
+            onNotify={showToast}
+            onClose={() => setFeedbackOpen(false)}
+          />
         )}
 
         {loginModalOpen && !isAdmin && (
