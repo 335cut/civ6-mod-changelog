@@ -1,38 +1,31 @@
 import React, { useEffect, useRef } from 'react';
-import { CHANGE_TYPES, MODULE_CATEGORIES } from '../data/mod-metadata';
-import type {
-  ChangeTypeFilterValue,
-  ModuleFilterValue,
-} from '../hooks/useReleaseFilter';
+import { MODULE_CATEGORIES } from '../data/mod-metadata';
+import type { ModuleFilterValue } from '../hooks/useReleaseFilter';
 import { CloseIcon, ResetIcon, SearchIcon } from './Icons';
 
 interface FilterBarProps {
   searchQuery: string;
   selectedModule: ModuleFilterValue;
-  selectedChangeType: ChangeTypeFilterValue;
   isFiltering: boolean;
   matchedReleaseCount: number;
   matchedChangeCount: number;
   onSearchChange: (value: string) => void;
   onModuleChange: (value: ModuleFilterValue) => void;
-  onChangeTypeChange: (value: ChangeTypeFilterValue) => void;
   onResetFilters: () => void;
 }
 
 /**
- * 检索与多维筛选工具栏
- * NOTE: 绑定快捷键「/」快速聚焦搜索框，提升玩家查阅特定文明或建筑改动时的效率。
+ * 检索与模块筛选工具栏
+ * NOTE: 绑定快捷键「/」快速聚焦搜索框，仅保留「模块」筛选，去除冗余的变更类型按钮。
  */
 export const FilterBar: React.FC<FilterBarProps> = ({
   searchQuery,
   selectedModule,
-  selectedChangeType,
   isFiltering,
   matchedReleaseCount,
   matchedChangeCount,
   onSearchChange,
   onModuleChange,
-  onChangeTypeChange,
   onResetFilters,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -60,7 +53,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   }, []);
 
   return (
-    <section className="filter-panel" aria-label="日志搜索与筛选">
+    <section className="filter-panel" aria-label="日志搜索与模块筛选">
       <div className="search-row">
         <div className="search-input-wrap">
           <span className="search-icon">
@@ -72,7 +65,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             className="search-input"
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="搜索文明、建筑、机制或版本号（如：吸血鬼城堡、造船厂、瑞典、西班牙、垄断）"
+            placeholder="搜索文明、建筑、机制或版本号（如：马其顿、蹴球场、吸血鬼城堡、造船厂）"
             aria-label="搜索更新日志"
           />
           {searchQuery ? (
@@ -110,27 +103,6 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               onClick={() => onModuleChange(category.id)}
             >
               {category.shortLabel}
-            </button>
-          ))}
-        </div>
-
-        <div className="pill-group" role="group" aria-label="按变更类型筛选">
-          <span className="pill-group-label">类型</span>
-          <button
-            type="button"
-            className={`filter-pill ${selectedChangeType === 'all' ? 'is-active' : ''}`}
-            onClick={() => onChangeTypeChange('all')}
-          >
-            全部
-          </button>
-          {CHANGE_TYPES.map((typeMeta) => (
-            <button
-              key={typeMeta.id}
-              type="button"
-              className={`filter-pill ${selectedChangeType === typeMeta.id ? 'is-active' : ''}`}
-              onClick={() => onChangeTypeChange(typeMeta.id)}
-            >
-              {typeMeta.shortLabel}
             </button>
           ))}
         </div>

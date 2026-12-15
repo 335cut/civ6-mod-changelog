@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { ChangeType, ModuleCategory, ReleaseEntry } from '../types/changelog';
+import type { ModuleCategory, ReleaseEntry } from '../types/changelog';
 
 export type ModuleFilterValue = 'all' | ModuleCategory;
-export type ChangeTypeFilterValue = 'all' | ChangeType;
 
 /** 经过筛选后的版本展示模型 */
 export interface FilteredReleaseView {
@@ -14,26 +13,21 @@ export interface FilteredReleaseView {
 }
 
 /**
- * 管理关键词检索、子模块筛选与变更类型筛选的自定义 Hook
- * @param releases 原始已排序版本列表
+ * 管理关键词检索与模块筛选的自定义 Hook
+ * NOTE: 移除冗余的新增/平衡/调整/修复类型筛选，保留高频的搜索与按模块筛选。
  */
 export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedModule, setSelectedModule] = useState<ModuleFilterValue>('all');
-  const [selectedChangeType, setSelectedChangeType] =
-    useState<ChangeTypeFilterValue>('all');
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const isFiltering =
-    normalizedQuery.length > 0 ||
-    selectedModule !== 'all' ||
-    selectedChangeType !== 'all';
+    normalizedQuery.length > 0 || selectedModule !== 'all';
 
   const resetFilters = useCallback(() => {
     setSearchQuery('');
     setSelectedModule('all');
-    setSelectedChangeType('all');
   }, []);
 
   const filteredReleases = useMemo<FilteredReleaseView[]>(() => {
@@ -56,15 +50,11 @@ export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
           release.date.includes(normalizedQuery));
 
       const matchedChanges = release.changes.filter((change) => {
+        // 按模块筛选时优先精确匹配变更条目所属模块，确保点击「基础」只看到基础内容、点「结社」只看到结社内容
         const moduleMatch =
-          selectedModule === 'all' ||
-          change.module === selectedModule ||
-          release.module === selectedModule;
+          selectedModule === 'all' || change.module === selectedModule;
 
-        const typeMatch =
-          selectedChangeType === 'all' || change.type === selectedChangeType;
-
-        if (!moduleMatch || !typeMatch) {
+        if (!moduleMatch) {
           return false;
         }
 
@@ -72,7 +62,6 @@ export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
           return true;
         }
 
-        // 若版本标题/版本号本身命中关键词，则放行该版本下符合模块与类型条件的全部条目
         if (releaseHeaderMatchesQuery) {
           return true;
         }
@@ -95,7 +84,7 @@ export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
     }
 
     return results;
-  }, [isFiltering, normalizedQuery, releases, selectedChangeType, selectedModule]);
+  }, [isFiltering, normalizedQuery, releases, selectedModule]);
 
   const matchedChangeTotal = useMemo(
     () =>
@@ -108,8 +97,6 @@ export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
     setSearchQuery,
     selectedModule,
     setSelectedModule,
-    selectedChangeType,
-    setSelectedChangeType,
     isFiltering,
     filteredReleases,
     matchedChangeTotal,

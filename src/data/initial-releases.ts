@@ -65,6 +65,7 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         afterImage: './images/v1.0.1/alexander-after.jpg',
         beforeLabel: '改动前',
         afterLabel: '改动后',
+        afterChangeId: 'chg-v1-0-1-4',
       },
       {
         id: 'cmp-v1-0-1-montezuma',
@@ -74,6 +75,7 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         afterImage: './images/v1.0.1/montezuma-after.jpg',
         beforeLabel: '改动前',
         afterLabel: '改动后',
+        afterChangeId: 'chg-v1-0-1-5',
       },
     ],
   },

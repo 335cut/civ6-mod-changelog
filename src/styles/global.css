@@ -43,6 +43,7 @@ button {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 .container {
@@ -354,12 +355,12 @@ button {
   text-decoration: none;
   border-color: var(--type-changed-border);
   background: var(--type-changed-bg);
-  color: var(--type-changed-text);
+  color: var(--type-changed-fg);
 }
 
 .btn-steam:hover {
   filter: brightness(1.08);
-  border-color: var(--type-changed-text);
+  border-color: var(--type-changed-fg);
 }
 
 .steam-overview-link {
@@ -370,7 +371,7 @@ button {
   border-radius: var(--radius-sm);
   background: var(--type-changed-bg);
   border: 1px solid var(--type-changed-border);
-  color: var(--type-changed-text);
+  color: var(--type-changed-fg);
   font-size: 0.8rem;
   font-weight: 600;
   text-decoration: none;
@@ -379,7 +380,7 @@ button {
 
 .steam-overview-link:hover {
   filter: brightness(1.08);
-  border-color: var(--type-changed-text);
+  border-color: var(--type-changed-fg);
 }
 
 .notice-bar {
@@ -888,49 +889,55 @@ button {
 .change-groups {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
+}
+
+.module-change-group {
+  display: flex;
+  flex-direction: column;
 }
 
 .change-group-header {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   gap: 6px;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 600;
   border: 1px solid transparent;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
-.type-added {
-  color: var(--type-added-fg);
-  background: var(--type-added-bg);
-  border-color: var(--type-added-border);
+.change-group-header.mod-base {
+  color: var(--mod-base-fg);
+  background: var(--mod-base-bg);
+  border-color: var(--mod-base-border);
 }
 
-.type-balanced {
-  color: var(--type-balanced-fg);
-  background: var(--type-balanced-bg);
-  border-color: var(--type-balanced-border);
+.change-group-header.mod-secret-societies {
+  color: var(--mod-ss-fg);
+  background: var(--mod-ss-bg);
+  border-color: var(--mod-ss-border);
 }
 
-.type-changed {
-  color: var(--type-changed-fg);
-  background: var(--type-changed-bg);
-  border-color: var(--type-changed-border);
+.change-group-header.mod-monopolies {
+  color: var(--mod-mono-fg);
+  background: var(--mod-mono-bg);
+  border-color: var(--mod-mono-border);
 }
 
-.type-fixed {
-  color: var(--type-fixed-fg);
-  background: var(--type-fixed-bg);
-  border-color: var(--type-fixed-border);
+.change-group-header.mod-map {
+  color: var(--mod-map-fg);
+  background: var(--mod-map-bg);
+  border-color: var(--mod-map-border);
 }
 
-.type-removed {
-  color: var(--type-removed-fg);
-  background: var(--type-removed-bg);
-  border-color: var(--type-removed-border);
+.change-group-header.mod-all-in-one {
+  color: var(--mod-all-fg);
+  background: var(--mod-all-bg);
+  border-color: var(--mod-all-border);
 }
 
 .type-dot {
@@ -939,11 +946,11 @@ button {
   border-radius: 50%;
 }
 
-.dot-added { background: var(--type-added-dot); }
-.dot-balanced { background: var(--type-balanced-dot); }
-.dot-changed { background: var(--type-changed-dot); }
-.dot-fixed { background: var(--type-fixed-dot); }
-.dot-removed { background: var(--type-removed-dot); }
+.mod-dot-base { background: var(--mod-base-fg); }
+.mod-dot-secret-societies { background: var(--mod-ss-fg); }
+.mod-dot-monopolies { background: var(--mod-mono-fg); }
+.mod-dot-map { background: var(--mod-map-fg); }
+.mod-dot-all-in-one { background: var(--mod-all-fg); }
 
 .change-items-list {
   list-style: none;
@@ -951,7 +958,12 @@ button {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
+}
+
+.change-item-entry {
+  display: flex;
+  flex-direction: column;
 }
 
 .change-item-row {
@@ -975,6 +987,7 @@ button {
 .change-item-body {
   min-width: 0;
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .change-submod-chip {
@@ -1116,6 +1129,41 @@ button {
   margin-top: 2px;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+/* 紧跟在对应文明/领袖更新条目正下方的内联对比图 */
+.inline-cmp-wrap {
+  margin: 10px 0 6px 15px;
+}
+
+.inline-cmp-card {
+  padding: 13px 14px;
+  gap: 11px;
+}
+
+.inline-cmp-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.inline-cmp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+}
+
+.inline-cmp-title svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.inline-cmp-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .cmp-pair-grid {
@@ -1839,13 +1887,13 @@ button {
 }
 
 .feedback-kind-card.kind-bug.is-selected {
-  border-color: var(--type-removed-text);
-  background: var(--type-removed-bg);
-  box-shadow: 0 0 0 1px var(--type-removed-border);
+  border-color: var(--type-fixed-fg);
+  background: var(--type-fixed-bg);
+  box-shadow: 0 0 0 1px var(--type-fixed-border);
 }
 
 .feedback-kind-card.kind-feature.is-selected {
-  border-color: var(--type-added-text);
+  border-color: var(--type-added-fg);
   background: var(--type-added-bg);
   box-shadow: 0 0 0 1px var(--type-added-border);
 }
@@ -1909,9 +1957,9 @@ button {
 
 .feedback-footer-error {
   padding: 10px 22px;
-  border-top: 1px solid var(--type-removed-border);
-  background: var(--type-removed-bg);
-  color: var(--type-removed-text);
+  border-top: 1px solid var(--type-fixed-border);
+  background: var(--type-fixed-bg);
+  color: var(--type-fixed-fg);
   font-size: 0.82rem;
   line-height: 1.45;
   display: flex;
@@ -1965,12 +2013,12 @@ button {
 }
 
 .feedback-board-state.is-error {
-  border-color: var(--type-removed-border);
+  border-color: var(--type-fixed-border);
   color: var(--text-secondary);
 }
 
 .feedback-board-state.is-error svg {
-  color: var(--type-removed-text);
+  color: var(--type-fixed-fg);
 }
 
 .feedback-board-state-actions {
@@ -2034,7 +2082,7 @@ button {
 
 .feedback-state-badge.is-open {
   background: var(--type-added-bg);
-  color: var(--type-added-text);
+  color: var(--type-added-fg);
   border: 1px solid var(--type-added-border);
 }
 
@@ -2238,6 +2286,15 @@ button {
 
   .cmp-arrow-col {
     transform: rotate(90deg);
+  }
+
+  .inline-cmp-wrap {
+    margin-left: 0;
+  }
+
+  .cmp-card-head {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .hide-on-mobile {

@@ -1,15 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { MODULE_META_MAP } from '../data/mod-metadata';
-import type { ChangeItem, ReleaseEntry } from '../types/changelog';
+import type { ChangeItem, LeaderComparison, ReleaseEntry } from '../types/changelog';
 import {
   copyTextToClipboard,
   formatReleaseToMarkdown,
   formatReleaseToSteamBBCode,
-  groupChangesByType,
+  groupChangesByModule,
 } from '../utils/export-formats';
 import { HighlightText } from './HighlightText';
 import { CopyIcon, EditIcon, LinkIcon, PinIcon, TrashIcon } from './Icons';
-import { LeaderComparisonSection } from './LeaderComparisonSection';
+import {
+  InlineLeaderComparison,
+  LeaderComparisonSection,
+} from './LeaderComparisonSection';
 
 interface ReleaseCardProps {
   release: ReleaseEntry;
@@ -26,7 +29,8 @@ interface ReleaseCardProps {
 
 /**
  * 单个版本发布卡片
- * 普通访客仅展示清爽只读视图与「复制链接」分享按钮；管理员模式下开放复制 BBCode/Markdown、置顶、编辑与删除。
+ * NOTE: 去除新增/平衡/调整等类型标签，直接按模块（基础/结社/行业/地图/整合包）分组；
+ * 绑定了 afterChangeId 的领袖对比图直接内嵌紧跟在对应文明/领袖更新条目下方，未绑定的兜底显示在卡片底部。
  */
 export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
   ({
@@ -43,10 +47,29 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
   }) => {
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-    const groupedChanges = useMemo(
-      () => groupChangesByType(displayedChanges),
+    const groupedByModule = useMemo(
+      () => groupChangesByModule(displayedChanges),
       [displayedChanges]
     );
+
+    // 将绑定到具体变更条目的对比图按 afterChangeId 归类，其余未绑定条目的对比图留在卡片底部
+    const { inlineComparisonsMap, trailingComparisons } = useMemo(() => {
+      const map = new Map<string, LeaderComparison[]>();
+      const trailing: LeaderComparison[] = [];
+      const displayedIdSet = new Set(displayedChanges.map((item) => item.id));
+
+      for (const cmp of release.comparisons ?? []) {
+        if (cmp.afterChangeId && displayedIdSet.has(cmp.afterChangeId)) {
+          const list = map.get(cmp.afterChangeId) ?? [];
+          list.push(cmp);
+          map.set(cmp.afterChangeId, list);
+        } else if (!cmp.afterChangeId) {
+          trailing.push(cmp);
+        }
+      }
+
+      return { inlineComparisonsMap: map, trailingComparisons: trailing };
+    }, [displayedChanges, release.comparisons]);
 
     const primaryModuleMeta = MODULE_META_MAP[release.module];
 
@@ -201,42 +224,58 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
         <hr className="release-divider" />
 
         <div className="change-groups">
-          {groupedChanges.map((group) => (
-            <div key={group.type}>
-              <div className={`change-group-header type-${group.type}`}>
-                <span className={`type-dot dot-${group.type}`} />
+          {groupedByModule.map((group) => (
+            <div key={group.module} className="module-change-group">
+              <div className={`change-group-header mod-${group.module}`}>
+                <span className={`type-dot mod-dot-${group.module}`} />
                 <span>{group.label}</span>
               </div>
 
               <ul className="change-items-list">
-                {group.items.map((item) => (
-                  <li key={item.id} className="change-item-row">
-                    <span className={`change-bullet dot-${item.type}`} />
-                    <div className="change-item-body">
-                      {item.module !== release.module && (
+                {group.items.map((item) => {
+                  const attachedComparisons = inlineComparisonsMap.get(item.id);
+                  return (
+                    <li key={item.id} className="change-item-entry">
+                      <div className="change-item-row">
                         <span
-                          className={`change-submod-chip badge-mod-${item.module}`}
-                        >
-                          {MODULE_META_MAP[item.module].shortLabel}
-                        </span>
-                      )}
-                      {item.target && (
-                        <span className="change-target-label">
-                          <HighlightText text={item.target} query={searchQuery} />：
-                        </span>
-                      )}
-                      <HighlightText text={item.content} query={searchQuery} />
-                    </div>
-                  </li>
-                ))}
+                          className={`change-bullet mod-dot-${group.module}`}
+                        />
+                        <div className="change-item-body">
+                          {item.target && (
+                            <span className="change-target-label">
+                              <HighlightText
+                                text={item.target}
+                                query={searchQuery}
+                              />
+                              ：
+                            </span>
+                          )}
+                          <HighlightText
+                            text={item.content}
+                            query={searchQuery}
+                          />
+                        </div>
+                      </div>
+
+                      {attachedComparisons &&
+                        attachedComparisons.map((cmp) => (
+                          <InlineLeaderComparison
+                            key={cmp.id}
+                            comparison={cmp}
+                            searchQuery={searchQuery}
+                          />
+                        ))}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}
         </div>
 
-        {release.comparisons && release.comparisons.length > 0 && (
+        {trailingComparisons.length > 0 && (
           <LeaderComparisonSection
-            comparisons={release.comparisons}
+            comparisons={trailingComparisons}
             searchQuery={searchQuery}
           />
         )}

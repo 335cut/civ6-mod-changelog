@@ -63,14 +63,19 @@
   /* 子模块标签色 */
   --mod-all-fg: #4338ca;
   --mod-all-bg: #eef2ff;
+  --mod-all-border: #c7d2fe;
   --mod-base-fg: #0369a1;
   --mod-base-bg: #f0f9ff;
+  --mod-base-border: #bae6fd;
   --mod-ss-fg: #7e22ce;
   --mod-ss-bg: #faf5ff;
+  --mod-ss-border: #e9d5ff;
   --mod-mono-fg: #a16207;
   --mod-mono-bg: #fefce8;
+  --mod-mono-border: #fef08a;
   --mod-map-fg: #15803d;
   --mod-map-bg: #f0fdf4;
+  --mod-map-border: #bbf7d0;
 
   /* 警示与高亮 */
   --warning-bg: #fffbeb;
@@ -151,14 +156,19 @@
 
   --mod-all-fg: #a5b4fc;
   --mod-all-bg: rgba(99, 102, 241, 0.15);
+  --mod-all-border: rgba(165, 180, 252, 0.28);
   --mod-base-fg: #38bdf8;
   --mod-base-bg: rgba(14, 165, 233, 0.14);
+  --mod-base-border: rgba(56, 189, 248, 0.28);
   --mod-ss-fg: #c084fc;
   --mod-ss-bg: rgba(168, 85, 247, 0.15);
+  --mod-ss-border: rgba(192, 132, 252, 0.28);
   --mod-mono-fg: #facc15;
   --mod-mono-bg: rgba(234, 179, 8, 0.14);
+  --mod-mono-border: rgba(250, 204, 21, 0.28);
   --mod-map-fg: #4ade80;
   --mod-map-bg: rgba(34, 197, 94, 0.14);
+  --mod-map-border: rgba(74, 222, 128, 0.28);
 
   --warning-bg: rgba(245, 158, 11, 0.1);
   --warning-border: rgba(251, 191, 36, 0.25);

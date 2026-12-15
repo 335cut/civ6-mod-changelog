@@ -310,3 +310,139 @@ export const LeaderComparisonSection: React.FC<LeaderComparisonSectionProps> =
   });
 
 LeaderComparisonSection.displayName = 'LeaderComparisonSection';
+
+interface InlineLeaderComparisonProps {
+  comparison: LeaderComparison;
+  searchQuery: string;
+}
+
+/**
+ * 紧跟在对应文明 / 领袖更新条目正下方的内联前后对比图卡片
+ * NOTE: 支持独立切换「并排对比 / 滑动对比」与点击「高清大图」打开灯箱，让玩家看完文字立刻直观对照截图。
+ */
+export const InlineLeaderComparison: React.FC<InlineLeaderComparisonProps> =
+  React.memo(({ comparison, searchQuery }) => {
+    const [viewMode, setViewMode] =
+      useState<ComparisonViewMode>('side-by-side');
+    const [lightboxOpen, setLightboxOpen] = useState(false);
+
+    const beforeLabel = comparison.beforeLabel || '改动前';
+    const afterLabel = comparison.afterLabel || '改动后';
+
+    return (
+      <div className="inline-cmp-wrap">
+        <div className="cmp-card inline-cmp-card">
+          <div className="cmp-card-head">
+            <div className="inline-cmp-meta">
+              <div className="cmp-card-title inline-cmp-title">
+                <ImageIcon size={14} />
+                <span>
+                  <HighlightText text={comparison.title} query={searchQuery} />
+                  {' · '}前后对比
+                </span>
+              </div>
+              {comparison.caption && (
+                <div className="cmp-card-caption">
+                  <HighlightText text={comparison.caption} query={searchQuery} />
+                </div>
+              )}
+            </div>
+
+            <div className="inline-cmp-toolbar">
+              <div
+                className="cmp-mode-switch"
+                role="group"
+                aria-label="切换对比显示模式"
+              >
+                <button
+                  type="button"
+                  className={`cmp-mode-btn ${viewMode === 'side-by-side' ? 'is-active' : ''}`}
+                  onClick={() => setViewMode('side-by-side')}
+                >
+                  <ColumnsIcon size={12} />
+                  <span>并排</span>
+                </button>
+                <button
+                  type="button"
+                  className={`cmp-mode-btn ${viewMode === 'slider' ? 'is-active' : ''}`}
+                  onClick={() => setViewMode('slider')}
+                >
+                  <SlidersIcon size={12} />
+                  <span>滑动</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setLightboxOpen(true)}
+                title="弹出高清双图放大对比"
+              >
+                <ZoomInIcon size={13} />
+                <span>大图</span>
+              </button>
+            </div>
+          </div>
+
+          {viewMode === 'side-by-side' ? (
+            <div className="cmp-pair-grid">
+              <figure className="cmp-figure">
+                <figcaption className="cmp-figure-header">
+                  <span className="cmp-pill cmp-pill-before">{beforeLabel}</span>
+                </figcaption>
+                <button
+                  type="button"
+                  className="cmp-img-trigger"
+                  onClick={() => setLightboxOpen(true)}
+                  title="点击放大查看高清对比图"
+                >
+                  <img
+                    src={comparison.beforeImage}
+                    alt={`${comparison.title} - ${beforeLabel}`}
+                    className="cmp-preview-img"
+                    loading="lazy"
+                  />
+                </button>
+              </figure>
+
+              <div className="cmp-arrow-col" aria-hidden="true">
+                <span className="cmp-arrow-circle">
+                  <ArrowRightIcon size={15} />
+                </span>
+              </div>
+
+              <figure className="cmp-figure is-after">
+                <figcaption className="cmp-figure-header">
+                  <span className="cmp-pill cmp-pill-after">{afterLabel}</span>
+                </figcaption>
+                <button
+                  type="button"
+                  className="cmp-img-trigger"
+                  onClick={() => setLightboxOpen(true)}
+                  title="点击放大查看高清对比图"
+                >
+                  <img
+                    src={comparison.afterImage}
+                    alt={`${comparison.title} - ${afterLabel}`}
+                    className="cmp-preview-img"
+                    loading="lazy"
+                  />
+                </button>
+              </figure>
+            </div>
+          ) : (
+            <SliderComparisonItem comparison={comparison} />
+          )}
+        </div>
+
+        {lightboxOpen && (
+          <ComparisonLightbox
+            comparison={comparison}
+            onClose={() => setLightboxOpen(false)}
+          />
+        )}
+      </div>
+    );
+  });
+
+InlineLeaderComparison.displayName = 'InlineLeaderComparison';

@@ -579,6 +579,33 @@ const ReleaseEditorModal: React.FC<ReleaseEditorModalProps> = ({
                       </button>
                     </div>
 
+                    <label className="form-field">
+                      <span className="editor-cmp-slot-label">
+                        展示位置（紧跟在对应文明/领袖更新条目下方）
+                      </span>
+                      <select
+                        className="form-select"
+                        value={cmp.afterChangeId ?? ''}
+                        onChange={(event) =>
+                          handleUpdateComparison(
+                            cmp.id,
+                            'afterChangeId',
+                            event.target.value
+                          )
+                        }
+                      >
+                        <option value="">版本卡片底部统一展示（默认）</option>
+                        {changes.map((chg, chgIdx) => (
+                          <option key={chg.id} value={chg.id}>
+                            跟在第 {chgIdx + 1} 条后：
+                            {chg.target
+                              ? `${chg.target}`
+                              : chg.content.slice(0, 24) || '未填写条目'}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
                     <div className="editor-cmp-img-grid">
                       <div className="editor-cmp-slot">
                         <span className="editor-cmp-slot-label">改动前截图 *</span>

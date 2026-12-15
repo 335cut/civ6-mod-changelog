@@ -4,7 +4,35 @@ import {
   MOD_METADATA,
   MODULE_META_MAP,
 } from '../data/mod-metadata';
-import type { ChangeItem, ExportFormat, ReleaseEntry } from '../types/changelog';
+import type {
+  ChangeItem,
+  ExportFormat,
+  ModuleCategory,
+  ReleaseEntry,
+} from '../types/changelog';
+
+/** 版本卡片内按模块分组时的固定展示顺序（核心游戏模块优先，整合包通用说明放最后） */
+const MODULE_DISPLAY_ORDER: readonly ModuleCategory[] = [
+  'base',
+  'secret-societies',
+  'monopolies',
+  'map',
+  'all-in-one',
+];
+
+/**
+ * 将单个版本的变更条目按所属模块分组（基础 / 结社 / 行业 / 地图 / 整合包）
+ * NOTE: 去除新增/平衡/调整/修复等零碎类型拆分，同一模块与同一文明的改动集中在一起更直观。
+ */
+export function groupChangesByModule(
+  changes: readonly ChangeItem[]
+): Array<{ module: ModuleCategory; label: string; items: ChangeItem[] }> {
+  return MODULE_DISPLAY_ORDER.map((mod) => ({
+    module: mod,
+    label: MODULE_META_MAP[mod].shortLabel,
+    items: changes.filter((item) => item.module === mod),
+  })).filter((group) => group.items.length > 0);
+}
 
 /**
  * 将单个版本的变更条目按语义类型分组（遵循 CHANGE_TYPES 固定展示顺序）
@@ -35,16 +63,12 @@ export function formatReleaseToMarkdown(release: ReleaseEntry): string {
     lines.push(release.summary, '');
   }
 
-  const groups = groupChangesByType(release.changes);
+  const groups = groupChangesByModule(release.changes);
   for (const group of groups) {
     lines.push(`### ${group.label}`);
     for (const item of group.items) {
-      const subTag =
-        item.module !== release.module
-          ? `[${MODULE_META_MAP[item.module].shortLabel}] `
-          : '';
       const targetPrefix = item.target ? `**${item.target}**：` : '';
-      lines.push(`- ${subTag}${targetPrefix}${item.content}`);
+      lines.push(`- ${targetPrefix}${item.content}`);
     }
     lines.push('');
   }
@@ -101,16 +125,12 @@ export function formatReleaseToSteamBBCode(release: ReleaseEntry): string {
 
   lines.push('');
 
-  const groups = groupChangesByType(release.changes);
+  const groups = groupChangesByModule(release.changes);
   for (const group of groups) {
     lines.push(`[b]【${group.label}】[/b]`, '[list]');
     for (const item of group.items) {
-      const subTag =
-        item.module !== release.module
-          ? `[${MODULE_META_MAP[item.module].shortLabel}] `
-          : '';
       const targetPrefix = item.target ? `[b]${item.target}[/b]：` : '';
-      lines.push(`[*] ${subTag}${targetPrefix}${item.content}`);
+      lines.push(`[*] ${targetPrefix}${item.content}`);
     }
     lines.push('[/list]', '');
   }

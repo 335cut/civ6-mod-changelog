@@ -49,6 +49,8 @@ export interface LeaderComparison {
   beforeLabel?: string;
   /** 改动后标签，默认「改动后」 */
   afterLabel?: string;
+  /** 可选：指定紧跟在哪一条变更条目（ChangeItem.id）正下方展示；不填则展示在版本卡片底部 */
+  afterChangeId?: string;
 }
 
 /** 单个版本的发布日志 */

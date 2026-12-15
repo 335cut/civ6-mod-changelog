@@ -79,6 +79,7 @@ export function validateLeaderComparison(
   const caption = sanitizeText(record.caption, 200);
   const beforeLabel = sanitizeText(record.beforeLabel, 24);
   const afterLabel = sanitizeText(record.afterLabel, 24);
+  const afterChangeId = sanitizeText(record.afterChangeId, 80);
   const id = sanitizeText(record.id, 80) || createUniqueId('cmp');
 
   return {
@@ -91,6 +92,7 @@ export function validateLeaderComparison(
       afterImage,
       ...(beforeLabel ? { beforeLabel } : {}),
       ...(afterLabel ? { afterLabel } : {}),
+      ...(afterChangeId ? { afterChangeId } : {}),
     },
   };
 }

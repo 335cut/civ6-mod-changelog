@@ -59,8 +59,6 @@ export function App() {
     setSearchQuery,
     selectedModule,
     setSelectedModule,
-    selectedChangeType,
-    setSelectedChangeType,
     isFiltering,
     filteredReleases,
     matchedChangeTotal,
@@ -289,13 +287,11 @@ export function App() {
           <FilterBar
             searchQuery={searchQuery}
             selectedModule={selectedModule}
-            selectedChangeType={selectedChangeType}
             isFiltering={isFiltering}
             matchedReleaseCount={filteredReleases.length}
             matchedChangeCount={matchedChangeTotal}
             onSearchChange={setSearchQuery}
             onModuleChange={setSelectedModule}
-            onChangeTypeChange={setSelectedChangeType}
             onResetFilters={resetFilters}
           />
 
