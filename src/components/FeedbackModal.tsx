@@ -126,7 +126,6 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [copiedJustNow, setCopiedJustNow] = useState(false);
   const [submittingDirect, setSubmittingDirect] = useState(false);
-  const [honeypot, setHoneypot] = useState('');
 
   const [stateFilter, setStateFilter] = useState<IssueStateFilter>('all');
   const [kindFilter, setKindFilter] = useState<IssueKindFilter>('all');
@@ -284,17 +283,12 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
     setSubmittingDirect(true);
     setFormError(null);
-    const result = await submitFeedbackToEndpoint(
-      directEndpoint,
-      draft,
-      honeypot
-    );
+    const result = await submitFeedbackToEndpoint(directEndpoint, draft);
     setSubmittingDirect(false);
 
     if (result.ok) {
       lastDirectSubmitRef.current = Date.now();
       clearDraft();
-      setHoneypot('');
       const numberLabel = result.issueNumber
         ? `（#${result.issueNumber}）`
         : '';
@@ -302,7 +296,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       setActiveTab('board');
       void fetchIssues(true);
     } else {
-      setFormError(result.error ?? '在线提交失败，请稍后重试。');
+      const message = result.error ?? '在线提交失败，请稍后重试。';
+      setFormError(message);
+      onNotify(message);
     }
   };
 
@@ -372,13 +368,6 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
         {activeTab === 'submit' ? (
           <>
             <div className="modal-body">
-              {formError && (
-                <div className="form-error-banner" role="alert">
-                  <AlertCircleIcon size={15} />
-                  <span>{formError}</span>
-                </div>
-              )}
-
               {/* 1. 反馈类型三选一卡片 */}
               <div className="form-field">
                 <span className="form-label">反馈类型</span>
@@ -517,18 +506,6 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     }
                   />
                 </label>
-
-                {/* 防自动化机器人蜜罐字段：对正常人类用户完全不可见 */}
-                <input
-                  type="text"
-                  name="website"
-                  className="sr-honeypot-field"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  aria-hidden="true"
-                  value={honeypot}
-                  onChange={(event) => setHoneypot(event.target.value)}
-                />
               </div>
 
               <div className="feedback-channel-note">
@@ -540,6 +517,13 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 </span>
               </div>
             </div>
+
+            {formError && (
+              <div className="feedback-footer-error" role="alert">
+                <AlertCircleIcon size={15} />
+                <span>{formError}</span>
+              </div>
+            )}
 
             <div className="modal-footer">
               <button

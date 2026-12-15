@@ -257,17 +257,27 @@ export async function submitFeedbackToEndpoint(
         ? issueObj.htmlUrl
         : undefined;
 
+    // 防止被静默丢弃或后端未实际落库却误报“提交成功”
+    if (payload?.ignored === true || payload?.ok === false) {
+      return {
+        ok: false,
+        error: '提交未能写入反馈库，请刷新页面重试或点击「一键复制发群」。',
+      };
+    }
+
     return { ok: true, issueNumber, issueUrl };
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       return {
         ok: false,
-        error: '在线提交请求超时，请稍后重试或点击「一键复制发群」。',
+        error:
+          '提交超时（当前网络可能无法直连反馈服务器），请重试或点击左侧「一键复制发群」。',
       };
     }
     return {
       ok: false,
-      error: '无法连接在线反馈服务，请稍后重试或点击「一键复制发群」。',
+      error:
+        '无法连接在线反馈服务器（国内直连偶发受限），请点击左侧「一键复制发群」直接发送。',
     };
   } finally {
     window.clearTimeout(timeoutId);

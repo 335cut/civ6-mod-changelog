@@ -1875,6 +1875,22 @@ button {
   flex-wrap: wrap;
 }
 
+.feedback-footer-error {
+  padding: 10px 22px;
+  border-top: 1px solid var(--type-removed-border);
+  background: var(--type-removed-bg);
+  color: var(--type-removed-text);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feedback-footer-error svg {
+  flex-shrink: 0;
+}
+
 .feedback-board-toolbar {
   display: flex;
   align-items: center;
@@ -2084,20 +2100,6 @@ button {
 
 .icon-spin {
   animation: spinRotate 0.9s linear infinite;
-}
-
-.sr-honeypot-field {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
 }
 
 /* ==================== Toast 提示 ==================== */
