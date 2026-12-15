@@ -9,9 +9,9 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     id: 'rel-v1-0-1',
     version: 'v1.0.1',
     date: '2026-12-15',
-    title: 'New Team PVP Balanced CN 更新 · 全结社 100% 触发、马其顿与阿兹特克调整',
+    title: 'New Team PVP Balanced CN 更新 · 全结社 100% 触发、马其顿/阿兹特克调整与竖向大陆纷乱特别版融合',
     summary:
-      '模组正式更名为「New Team PVP Balanced CN（4合一整合包）」，将全部秘密结社调整为四途径 100% 必触发，重做马其顿文明与亚历山大领袖能力，并调整阿兹特克特色建筑蹴球场机制。',
+      '模组正式更名为「New Team PVP Balanced CN（4合一整合包）」，将全部秘密结社调整为四途径 100% 必触发，重做马其顿与阿兹特克蹴球场机制，并零冲突融合「竖向大陆——纷乱特别版」（特别致谢作者 Winny）。',
     module: 'all-in-one',
     isPinned: true,
     changes: [
@@ -19,9 +19,17 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         id: 'chg-v1-0-1-1',
         type: 'changed',
         module: 'all-in-one',
-        target: '模组更名与简介',
+        target: '模组更名与致谢名单',
         content:
-          '模组正式更名为「New Team PVP Balanced CN 1.01（4合一整合包）」，采用金色高亮标题样式，完善简介中的四分包复用说明（基础 4.86 / 结社 3.93 / 行业 1.01 / 地图 4.61）与致敬感谢名单。',
+          '模组正式更名为「New Team PVP Balanced CN 1.01（4合一整合包）」，采用金色高亮标题样式，完善四分包复用说明（基础 4.86 / 结社 3.93 / 行业 1.01 / 地图 4.61）与「竖向大陆——纷乱特别版」（3822412809）说明，并在本体与网站致敬名单中正式致谢地图原作者 Winny。',
+      },
+      {
+        id: 'chg-v1-0-1-8',
+        type: 'added',
+        module: 'all-in-one',
+        target: '游戏内更新日志官网入口',
+        content:
+          '新增联机准备房间右侧宣传海报卡片、准备房间「游戏概况」顶行官网标识，以及局内左上角发射栏专属「TP」圆形图标按钮（左键弹出海报、右键直达 Steam 浏览器打开 https://maoka.top），零冲突且不影响联机同步。',
       },
       {
         id: 'chg-v1-0-1-2',
@@ -54,6 +62,22 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         target: '阿兹特克 · 蹴球场',
         content:
           '调整为竞技场的半价建筑（标准造价 75 / 联机 37），辐射范围改为 6 个单元格内所有市中心（每城仅生效 1 次）；文化值产出由 +3 调整为 +2，宜居度由 2 点调整为 1 点，移除大将军点数；保留 +2 信仰值与「保护地球」后 +1 旅游业绩。',
+      },
+      {
+        id: 'chg-v1-0-1-6',
+        type: 'added',
+        module: 'map',
+        target: '竖向大陆——纷乱特别版（致谢作者：Winny）',
+        content:
+          '独立目录与前缀隔离融合创意工坊地图「Team PVP 竖向大陆——纷乱特别版」（ID: 3822412809，特别致谢原作者 Winny），与原地图 4.61 零冲突共存：各个大陆面积相同，文明享有奢侈与加成资源数量保底，冻土文明出生点附近自动生成冻土，海洋文明更靠近南北两端海岸，礁石与海洋奢侈资源分布更均匀，战狂文明更容易分配至前排。',
+      },
+      {
+        id: 'chg-v1-0-1-7',
+        type: 'added',
+        module: 'map',
+        target: '竖向大陆专属建房选项',
+        content:
+          '选择「竖向大陆纷乱特别版」时，支持 2~18 人全地图尺寸（决斗至最大 18 人）、地图宽度调整（-4 至 +4，自由控制出生地拥挤度）、自动道路等级（无道路 / 远古至现代道路 / 铁路）、山脉与战略资源档位，以及随机 / 东西 / 南北组队出生点分布。',
       },
     ],
     comparisons: [

@@ -19,11 +19,11 @@ export const MOD_METADATA: ModMetadata = {
   workshopUrl: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3856508514',
   authors: 'New Team PVP Balanced CN 维护组（基于红魔族首席魔法师原作整合续更）',
   specialThanks:
-    '红魔族首席魔法师 · BBG · BBS · 号码菌 · zpMod · 全体测试与反馈玩家',
+    '红魔族首席魔法师 · Winny（竖向大陆纷乱特别版） · Xeloo · BBG · BBS · 号码菌 · zpMod · 全体测试与反馈玩家',
   description:
-    '复用并严格保序整合 Team PVP Balanced 基础 4.86、结社 3.93、行业 1.01 与地图 4.61 的续更整合版，自动启用秘密结社与垄断模式，全结社四途径 100% 必触发。',
+    '复用并严格保序整合 Team PVP Balanced 基础 4.86、结社 3.93、行业 1.01、地图 4.61 及「竖向大陆——纷乱特别版」（作者 Winny）的续更整合版，自动启用秘密结社与垄断模式，全结社四途径 100% 必触发。',
   installNotice:
-    '启用本模组时请务必关闭原来的 4 个 Team PVP Balanced 独立分包，切勿同时开启以免数据库重复加载。',
+    '启用本模组时请务必关闭原来的 4 个 Team PVP Balanced 独立分包及原独立「竖向大陆——纷乱特别版」（3822412809），切勿同时开启以免重复加载。',
   subMods: [
     {
       id: 'base',
@@ -51,11 +51,11 @@ export const MOD_METADATA: ModMetadata = {
     },
     {
       id: 'map',
-      name: 'Team PVP Balanced mod 地图',
+      name: '地图 4.61 + 竖向大陆纷乱特别版',
       shortName: '地图模块',
-      version: '4.61',
+      version: '4.61+VC',
       workshopId: '3344571433',
-      summary: 'TeamPVP 推荐地图、南北/东西出生分布、战略与地貌保底及海洋均衡。',
+      summary: 'TeamPVP 推荐地图 + 隔离融合「竖向大陆——纷乱特别版」（3822412809，致谢作者 Winny），支持等面积大陆、宽度微调与自动道路。',
     },
   ],
 };
@@ -148,9 +148,9 @@ export const HIDDEN_RULES: readonly HiddenRuleItem[] = [
   { id: 'base-18', category: 'base-mechanics', indexLabel: '18', content: '中世纪城墙不再免疫破城槌，文艺复兴城墙不再免疫攻城塔（仍免疫破城槌）；格鲁吉亚特色城墙依旧同时免疫两者。' },
   { id: 'base-19', category: 'base-mechanics', indexLabel: '19', content: '测量师、总务官、外交官总督就职时间由 5 回合缩短为 3 回合。' },
   { id: 'base-20', category: 'base-mechanics', indexLabel: '20', content: '宣战后禁止提前议和（300 回合后方可和解）。' },
-  { id: 'map-01', category: 'map-notes', indexLabel: 'M1', content: '建房地图推荐选择「TeamPVP推荐地图」（而非原版盘古大陆），其余高级选项亦优先使用标注「推荐」的设置。' },
+  { id: 'map-01', category: 'map-notes', indexLabel: 'M1', content: '建房地图推荐选择「TeamPVP推荐地图」或「竖向大陆纷乱特别版」（而非原版盘古大陆），其余高级选项亦优先使用标注「推荐」的设置。' },
   { id: 'map-02', category: 'map-notes', indexLabel: 'M2', content: '若冻土或沿海捞鱼文明数量较多且地图偏小，因合规出生地数量有限，部分文明可能无法保证落在对应地形。' },
   { id: 'map-03', category: 'map-notes', indexLabel: 'M3', content: '出生关联不代表强绑定，目前仅沙漠、冻土、山脉文明实行地形强绑定；非泛滥关联文明（马里除外）出生在泛滥平原的倾向已降低。' },
   { id: 'map-04', category: 'map-notes', indexLabel: 'M4', content: '实际对局人数超出所选地图尺寸默认人数时，可能引发出生地分布异常。' },
-  { id: 'map-05', category: 'map-notes', indexLabel: 'M5', content: '运行完整整合包需要除凯撒外的全部官方 DLC；单机开局请勿与原 4 个创意工坊分包同时启用。' },
+  { id: 'map-05', category: 'map-notes', indexLabel: 'M5', content: '运行完整整合包需要除凯撒外的全部官方 DLC；开局请勿与原 4 个创意工坊分包及原独立「竖向大陆纷乱特别版（3822412809）」同时启用。' },
 ];
