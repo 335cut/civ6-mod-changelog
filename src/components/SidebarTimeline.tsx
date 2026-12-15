@@ -1,6 +1,9 @@
 import React from 'react';
 import { MOD_METADATA } from '../data/mod-metadata';
-import type { ModuleFilterValue } from '../hooks/useReleaseFilter';
+import type {
+  DedicatedModuleId,
+  ModuleFilterValue,
+} from '../hooks/useReleaseFilter';
 import type { ReleaseEntry } from '../types/changelog';
 
 interface SidebarTimelineProps {
@@ -12,7 +15,7 @@ interface SidebarTimelineProps {
 }
 
 /**
- * 左侧粘性目录栏：上方展示版本时间线导航，下方展示内置 4 子模组基线速览
+ * 左侧粘性目录栏：上方展示整合包版本时间线，下方展示包含的全部子模块与地图基线速览
  */
 export const SidebarTimeline: React.FC<SidebarTimelineProps> = ({
   releases,
@@ -30,7 +33,7 @@ export const SidebarTimeline: React.FC<SidebarTimelineProps> = ({
         </h2>
 
         {releases.length === 0 ? (
-          <p className="timeline-label">当前筛选条件下暂无版本</p>
+          <p className="timeline-label">当前板块暂无匹配版本</p>
         ) : (
           <nav className="timeline-nav" aria-label="快速跳转至版本">
             {releases.map((release) => {
@@ -57,7 +60,7 @@ export const SidebarTimeline: React.FC<SidebarTimelineProps> = ({
       <div>
         <h2 className="sidebar-block-title">
           <span>包含子模块基线</span>
-          {selectedModule !== 'all' && (
+          {selectedModule !== 'home' && (
             <button
               type="button"
               className="btn-ghost"
@@ -67,29 +70,35 @@ export const SidebarTimeline: React.FC<SidebarTimelineProps> = ({
                 padding: '0 4px',
                 color: 'var(--accent-text)',
               }}
-              onClick={() => onSelectModule('all')}
+              onClick={() => onSelectModule('home')}
             >
-              查看全部
+              返回首页
             </button>
           )}
         </h2>
 
         <div className="submod-card">
           {MOD_METADATA.subMods.map((sub) => {
-            const isSelected = selectedModule === sub.id;
+            const targetModule = sub.id as DedicatedModuleId;
+            const isSelected = selectedModule === targetModule;
             return (
               <button
-                key={sub.id}
+                key={sub.key}
                 type="button"
                 className={`submod-item ${isSelected ? 'is-selected' : ''}`}
-                onClick={() => onSelectModule(isSelected ? 'all' : sub.id)}
-                title={`${sub.summary}（点击按该模块筛选）`}
+                onClick={() =>
+                  onSelectModule(isSelected ? 'home' : targetModule)
+                }
+                title={`${sub.summary}（点击切入该模块更新）`}
               >
-                <div>
+                <div className="submod-info">
                   <div className="submod-name">{sub.shortName}</div>
-                  <div className="submod-id">ID: {sub.workshopId}</div>
+                  <div className="submod-id">
+                    ID: {sub.workshopId}
+                    {sub.author ? ` · ${sub.author}` : ''}
+                  </div>
                 </div>
-                <span className="submod-version">v{sub.version}</span>
+                <span className="submod-version">{sub.version}</span>
               </button>
             );
           })}

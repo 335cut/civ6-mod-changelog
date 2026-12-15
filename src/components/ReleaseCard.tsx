@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { MODULE_META_MAP } from '../data/mod-metadata';
+import type { ModuleFilterValue } from '../hooks/useReleaseFilter';
 import type { ChangeItem, LeaderComparison, ReleaseEntry } from '../types/changelog';
 import {
   copyTextToClipboard,
@@ -17,6 +18,7 @@ import {
 interface ReleaseCardProps {
   release: ReleaseEntry;
   displayedChanges: readonly ChangeItem[];
+  activeModuleView: ModuleFilterValue;
   isLatest: boolean;
   isPartiallyFiltered: boolean;
   isAdmin: boolean;
@@ -36,6 +38,7 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
   ({
     release,
     displayedChanges,
+    activeModuleView,
     isLatest,
     isPartiallyFiltered,
     isAdmin,
@@ -71,7 +74,10 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
       return { inlineComparisonsMap: map, trailingComparisons: trailing };
     }, [displayedChanges, release.comparisons]);
 
-    const primaryModuleMeta = MODULE_META_MAP[release.module];
+    const badgeModule =
+      activeModuleView === 'home' ? release.module : activeModuleView;
+    const primaryModuleMeta = MODULE_META_MAP[badgeModule];
+    const hasSearchText = searchQuery.trim().length > 0;
 
     const handleCopyPermalink = async () => {
       const url = `${window.location.origin}${window.location.pathname}#release-${release.id}`;
@@ -116,8 +122,10 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
               </span>
             )}
 
-            <span className={`badge badge-mod-${release.module}`}>
-              {primaryModuleMeta.label}
+            <span className={`badge badge-mod-${badgeModule}`}>
+              {activeModuleView === 'home'
+                ? primaryModuleMeta.label
+                : primaryModuleMeta.shortLabel}
             </span>
 
             <time className="release-date" dateTime={release.date}>
@@ -280,10 +288,10 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
           />
         )}
 
-        {isPartiallyFiltered && (
+        {isPartiallyFiltered && hasSearchText && (
           <div className="release-footer-hint">
             <span>
-              当前仅展示命中筛选条件的 {displayedChanges.length} /{' '}
+              当前仅展示命中搜索条件的 {displayedChanges.length} /{' '}
               {release.changes.length} 条记录
             </span>
           </div>

@@ -59,7 +59,9 @@ export function App() {
     setSearchQuery,
     selectedModule,
     setSelectedModule,
+    hasSearchQuery,
     isFiltering,
+    moduleChangeCounts,
     filteredReleases,
     matchedChangeTotal,
     resetFilters,
@@ -287,7 +289,8 @@ export function App() {
           <FilterBar
             searchQuery={searchQuery}
             selectedModule={selectedModule}
-            isFiltering={isFiltering}
+            moduleChangeCounts={moduleChangeCounts}
+            hasSearchQuery={hasSearchQuery}
             matchedReleaseCount={filteredReleases.length}
             matchedChangeCount={matchedChangeTotal}
             onSearchChange={setSearchQuery}
@@ -298,14 +301,14 @@ export function App() {
           {filteredReleases.length === 0 ? (
             <div className="empty-state">
               <h3>未找到匹配的更新日志</h3>
-              <p>尝试更换关键词，或清空当前的模块与变更类型筛选条件。</p>
+              <p>尝试更换关键词，或切换回首页查看全部版本更新。</p>
               {isFiltering && (
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={resetFilters}
                 >
-                  清空全部筛选
+                  返回首页
                 </button>
               )}
             </div>
@@ -317,6 +320,7 @@ export function App() {
                     key={release.id}
                     release={release}
                     displayedChanges={matchedChanges}
+                    activeModuleView={selectedModule}
                     isLatest={release.id === latestReleaseId}
                     isPartiallyFiltered={isPartiallyFiltered}
                     isAdmin={isAdmin}

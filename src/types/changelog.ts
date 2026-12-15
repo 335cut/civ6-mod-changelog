@@ -77,11 +77,16 @@ export interface ReleaseEntry {
 
 /** 整合包收录的原工坊子模组元信息 */
 export interface SubModReference {
+  /** 唯一标识键，用于稳定 React 列表渲染 */
+  key: string;
+  /** 对应的功能模块分类（点击后切入该模块板块） */
   id: ModuleCategory;
   name: string;
   shortName: string;
   version: string;
   workshopId: string;
+  /** 可选原作者标注（如地图作者） */
+  author?: string;
   summary: string;
 }
 

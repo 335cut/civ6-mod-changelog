@@ -6,7 +6,7 @@ import {
   validateReleaseEntry,
 } from '../utils/release-validator';
 
-const RELEASES_STORAGE_KEY = 'teampvp-changelog-releases-v1';
+const RELEASES_STORAGE_KEY = 'teampvp-changelog-releases-v2';
 
 /**
  * 排序规则：置顶版本靠前，其次按发布日期倒序，同日期保持既有顺序
