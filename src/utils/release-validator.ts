@@ -1,6 +1,7 @@
 import type {
   ChangeItem,
   ChangeType,
+  LeaderComparison,
   ModuleCategory,
   ReleaseEntry,
 } from '../types/changelog';
@@ -24,6 +25,75 @@ const VALID_CHANGE_TYPES: ReadonlySet<ChangeType> = new Set([
 /** 单条文本允许的最大长度，防止异常大载荷写入 localStorage */
 const MAX_TEXT_LENGTH = 2000;
 const MAX_SHORT_LENGTH = 120;
+/** 内嵌图片 Data URL 上限（2MB），防止超大未压缩图片撑爆 localStorage */
+const MAX_DATA_IMAGE_LENGTH = 2_200_000;
+
+/**
+ * 校验并清洗图片地址，仅放行相对静态路径、http(s) URL 与安全位图 data:image/*
+ * NOTE: 显式拦截 javascript:、data:text/html 及 data:image/svg+xml，杜绝图片字段 XSS 注入风险。
+ */
+export function sanitizeImageSrc(value: unknown): string {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed.length <= MAX_DATA_IMAGE_LENGTH ? trimmed : '';
+  }
+  if (/^https?:\/\/[^\s<>"]+$/i.test(trimmed)) {
+    return trimmed.slice(0, 600);
+  }
+  if (/^(?:\.\/|\/)?[A-Za-z0-9_\-./]+$/.test(trimmed) && !trimmed.includes('..')) {
+    return trimmed.slice(0, 300);
+  }
+  return '';
+}
+
+/**
+ * 校验单条领袖前后对比图数据
+ */
+export function validateLeaderComparison(
+  raw: unknown
+): ValidationResult<LeaderComparison> {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, error: '对比图项格式无效，必须为对象。' };
+  }
+  const record = raw as Record<string, unknown>;
+  const title = sanitizeText(record.title, 80);
+  if (!title) {
+    return { ok: false, error: '对比图项必须填写领袖或文明名称。' };
+  }
+
+  const beforeImage = sanitizeImageSrc(record.beforeImage);
+  const afterImage = sanitizeImageSrc(record.afterImage);
+  if (!beforeImage || !afterImage) {
+    return {
+      ok: false,
+      error: `对比图「${title}」需要同时提供合法的改动前与改动后图片（支持 ./images/... 相对路径、http(s) 链接或本地上传图片）。`,
+    };
+  }
+
+  const caption = sanitizeText(record.caption, 200);
+  const beforeLabel = sanitizeText(record.beforeLabel, 24);
+  const afterLabel = sanitizeText(record.afterLabel, 24);
+  const id = sanitizeText(record.id, 80) || createUniqueId('cmp');
+
+  return {
+    ok: true,
+    data: {
+      id,
+      title,
+      ...(caption ? { caption } : {}),
+      beforeImage,
+      afterImage,
+      ...(beforeLabel ? { beforeLabel } : {}),
+      ...(afterLabel ? { afterLabel } : {}),
+    },
+  };
+}
 
 /**
  * 校验并规范化单行文本
@@ -169,6 +239,20 @@ export function validateReleaseEntry(raw: unknown): ValidationResult<ReleaseEntr
     validChanges.push(result.data);
   }
 
+  const validComparisons: LeaderComparison[] = [];
+  if (Array.isArray(record.comparisons)) {
+    for (let i = 0; i < record.comparisons.length; i += 1) {
+      const cmpResult = validateLeaderComparison(record.comparisons[i]);
+      if (!cmpResult.ok || !cmpResult.data) {
+        return {
+          ok: false,
+          error: `版本「${version}」第 ${i + 1} 组对比图无效：${cmpResult.error ?? '格式不正确'}`,
+        };
+      }
+      validComparisons.push(cmpResult.data);
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -180,6 +264,7 @@ export function validateReleaseEntry(raw: unknown): ValidationResult<ReleaseEntr
       module,
       ...(isPinned ? { isPinned: true } : {}),
       changes: validChanges,
+      ...(validComparisons.length > 0 ? { comparisons: validComparisons } : {}),
     },
   };
 }

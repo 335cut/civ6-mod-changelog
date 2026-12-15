@@ -9,6 +9,7 @@ import {
 } from '../utils/export-formats';
 import { HighlightText } from './HighlightText';
 import { CopyIcon, EditIcon, PinIcon, TrashIcon } from './Icons';
+import { LeaderComparisonSection } from './LeaderComparisonSection';
 
 interface ReleaseCardProps {
   release: ReleaseEntry;
@@ -208,6 +209,13 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
             </div>
           ))}
         </div>
+
+        {release.comparisons && release.comparisons.length > 0 && (
+          <LeaderComparisonSection
+            comparisons={release.comparisons}
+            searchQuery={searchQuery}
+          />
+        )}
 
         {isPartiallyFiltered && (
           <div className="release-footer-hint">

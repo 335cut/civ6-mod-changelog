@@ -33,6 +33,24 @@ export interface ChangeItem {
   content: string;
 }
 
+/** 领袖或文明改动前后截图对比项 */
+export interface LeaderComparison {
+  /** 唯一标识 */
+  id: string;
+  /** 对比项标题，例如「亚历山大 · 马其顿」 */
+  title: string;
+  /** 可选补充说明 */
+  caption?: string;
+  /** 改动前截图路径（推荐使用相对路径 ./images/... 或 https 图片链接） */
+  beforeImage: string;
+  /** 改动后截图路径 */
+  afterImage: string;
+  /** 改动前标签，默认「改动前」 */
+  beforeLabel?: string;
+  /** 改动后标签，默认「改动后」 */
+  afterLabel?: string;
+}
+
 /** 单个版本的发布日志 */
 export interface ReleaseEntry {
   /** 唯一标识，用于锚点跳转与更新定位 */
@@ -51,6 +69,8 @@ export interface ReleaseEntry {
   isPinned?: boolean;
   /** 该版本包含的全部变更条目 */
   changes: ChangeItem[];
+  /** 可选的领袖/文明前后对比图列表 */
+  comparisons?: LeaderComparison[];
 }
 
 /** 整合包收录的原工坊子模组元信息 */

@@ -49,6 +49,20 @@ export function formatReleaseToMarkdown(release: ReleaseEntry): string {
     lines.push('');
   }
 
+  if (release.comparisons && release.comparisons.length > 0) {
+    lines.push('### 领袖前后对比图');
+    for (const cmp of release.comparisons) {
+      lines.push(`- **${cmp.title}**${cmp.caption ? `：${cmp.caption}` : ''}`);
+      if (!cmp.beforeImage.startsWith('data:')) {
+        lines.push(`  - ${cmp.beforeLabel || '改动前'}：\`${cmp.beforeImage}\``);
+      }
+      if (!cmp.afterImage.startsWith('data:')) {
+        lines.push(`  - ${cmp.afterLabel || '改动后'}：\`${cmp.afterImage}\``);
+      }
+    }
+    lines.push('');
+  }
+
   return lines.join('\n').trim();
 }
 

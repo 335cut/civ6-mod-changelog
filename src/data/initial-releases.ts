@@ -48,6 +48,17 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
           '移除原「解锁雇佣兵后大将军点数 +35%、解锁民族主义后 +50%」；改为近战与重骑兵单位在攻击相同兵种目标时 +2 战斗力，且解锁「军事传统」市政后额外获得 +20% 大将军点数（不含项目提供的大将军点数）。',
       },
     ],
+    comparisons: [
+      {
+        id: 'cmp-v1-0-1-alexander',
+        title: '亚历山大 · 马其顿',
+        caption: '希腊文化融合新增军营/剧院 +25% 生产力；直至世界尽头重做为同兵种进攻 +2 战斗力与军事传统 +20% 大将军点数',
+        beforeImage: './images/v1.0.1/alexander-before.jpg',
+        afterImage: './images/v1.0.1/alexander-after.jpg',
+        beforeLabel: '改动前',
+        afterLabel: '改动后',
+      },
+    ],
   },
   {
     id: 'rel-v1-0-0',

@@ -3,6 +3,7 @@ import { CHANGE_TYPES, MODULE_CATEGORIES } from '../data/mod-metadata';
 import type {
   ChangeItem,
   ChangeType,
+  LeaderComparison,
   ModuleCategory,
   ReleaseEntry,
 } from '../types/changelog';
@@ -15,9 +16,11 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CloseIcon,
+  ImageIcon,
   PlusIcon,
   SparklesIcon,
   TrashIcon,
+  UploadIcon,
 } from './Icons';
 
 interface ReleaseEditorModalProps {
@@ -37,6 +40,22 @@ function createBlankChangeItem(defaultModule: ModuleCategory): ChangeItem {
     content: '',
   };
 }
+
+/** 创建一条空白的领袖对比图草稿 */
+function createBlankComparison(): LeaderComparison {
+  return {
+    id: createUniqueId('cmp'),
+    title: '',
+    caption: '',
+    beforeImage: '',
+    afterImage: '',
+    beforeLabel: '改动前',
+    afterLabel: '改动后',
+  };
+}
+
+/** 单张本地上传对比图大小限制（1.5MB，避免撑爆浏览器 localStorage） */
+const MAX_UPLOAD_IMAGE_BYTES = 1_500_000;
 
 /**
  * 可视化更新日志发布与编辑弹窗
@@ -65,6 +84,11 @@ const ReleaseEditorModal: React.FC<ReleaseEditorModalProps> = ({
     editingRelease && editingRelease.changes.length > 0
       ? editingRelease.changes.map((item) => ({ ...item }))
       : [createBlankChangeItem('all-in-one')]
+  );
+  const [comparisons, setComparisons] = useState<LeaderComparison[]>(() =>
+    editingRelease?.comparisons
+      ? editingRelease.comparisons.map((item) => ({ ...item }))
+      : []
   );
 
   const [showBatchParser, setShowBatchParser] = useState(false);
@@ -135,6 +159,57 @@ const ReleaseEditorModal: React.FC<ReleaseEditorModalProps> = ({
     setErrorMessage(null);
   };
 
+  const handleAddComparison = () => {
+    setComparisons((prev) => [...prev, createBlankComparison()]);
+  };
+
+  const handleUpdateComparison = <K extends keyof LeaderComparison>(
+    cmpId: string,
+    field: K,
+    value: LeaderComparison[K]
+  ) => {
+    setComparisons((prev) =>
+      prev.map((item) => (item.id === cmpId ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const handleRemoveComparison = (cmpId: string) => {
+    setComparisons((prev) => prev.filter((item) => item.id !== cmpId));
+  };
+
+  const handleUploadComparisonImage = (
+    cmpId: string,
+    field: 'beforeImage' | 'afterImage',
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+    if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+      setErrorMessage('仅支持上传 PNG / JPG / WebP / GIF 格式的图片截图。');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
+      setErrorMessage(
+        '图片大于 1.5MB，建议先压缩，或直接将图片放入项目 public/images/ 目录后填写 ./images/... 路径。'
+      );
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        handleUpdateComparison(cmpId, field, reader.result);
+        setErrorMessage(null);
+      }
+    };
+    reader.onerror = () => {
+      setErrorMessage('读取本地图片失败，请重试。');
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
@@ -148,6 +223,7 @@ const ReleaseEditorModal: React.FC<ReleaseEditorModalProps> = ({
       module,
       isPinned,
       changes,
+      ...(comparisons.length > 0 ? { comparisons } : {}),
     };
 
     const result = onSave(candidate);
@@ -435,6 +511,165 @@ const ReleaseEditorModal: React.FC<ReleaseEditorModalProps> = ({
                 </div>
               ))}
             </div>
+          </div>
+
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: '10px',
+                gap: '8px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span className="form-label">
+                领袖前后对比图（可选，当前 {comparisons.length} 组）
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleAddComparison}
+              >
+                <ImageIcon size={13} />
+                <span>添加领袖对比图</span>
+              </button>
+            </div>
+
+            {comparisons.length > 0 && (
+              <div className="editor-changes-list">
+                {comparisons.map((cmp, idx) => (
+                  <div key={cmp.id} className="editor-change-card">
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr) auto',
+                        gap: '8px',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={cmp.title}
+                        onChange={(event) =>
+                          handleUpdateComparison(cmp.id, 'title', event.target.value)
+                        }
+                        placeholder={`第 ${idx + 1} 组领袖名（如：亚历山大 · 马其顿）*`}
+                        required
+                      />
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={cmp.caption ?? ''}
+                        onChange={(event) =>
+                          handleUpdateComparison(cmp.id, 'caption', event.target.value)
+                        }
+                        placeholder="简要对比说明（可选）"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-icon-sm"
+                        onClick={() => handleRemoveComparison(cmp.id)}
+                        title="删除此组对比图"
+                        aria-label="删除此组对比图"
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+
+                    <div className="editor-cmp-img-grid">
+                      <div className="editor-cmp-slot">
+                        <span className="editor-cmp-slot-label">改动前截图 *</span>
+                        <div className="editor-cmp-input-row">
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={
+                              cmp.beforeImage.startsWith('data:')
+                                ? '已选择本地截图（Data URL）'
+                                : cmp.beforeImage
+                            }
+                            onChange={(event) =>
+                              handleUpdateComparison(
+                                cmp.id,
+                                'beforeImage',
+                                event.target.value
+                              )
+                            }
+                            placeholder="./images/v1.0.2/xxx-before.jpg"
+                            required
+                          />
+                          <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
+                            <UploadIcon size={13} />
+                            <span>选图</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif"
+                              style={{ display: 'none' }}
+                              onChange={(event) =>
+                                handleUploadComparisonImage(cmp.id, 'beforeImage', event)
+                              }
+                            />
+                          </label>
+                        </div>
+                        {cmp.beforeImage && (
+                          <img
+                            src={cmp.beforeImage}
+                            alt="改动前预览"
+                            className="editor-cmp-thumb"
+                          />
+                        )}
+                      </div>
+
+                      <div className="editor-cmp-slot">
+                        <span className="editor-cmp-slot-label">改动后截图 *</span>
+                        <div className="editor-cmp-input-row">
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={
+                              cmp.afterImage.startsWith('data:')
+                                ? '已选择本地截图（Data URL）'
+                                : cmp.afterImage
+                            }
+                            onChange={(event) =>
+                              handleUpdateComparison(
+                                cmp.id,
+                                'afterImage',
+                                event.target.value
+                              )
+                            }
+                            placeholder="./images/v1.0.2/xxx-after.jpg"
+                            required
+                          />
+                          <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
+                            <UploadIcon size={13} />
+                            <span>选图</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif"
+                              style={{ display: 'none' }}
+                              onChange={(event) =>
+                                handleUploadComparisonImage(cmp.id, 'afterImage', event)
+                              }
+                            />
+                          </label>
+                        </div>
+                        {cmp.afterImage && (
+                          <img
+                            src={cmp.afterImage}
+                            alt="改动后预览"
+                            className="editor-cmp-thumb"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
