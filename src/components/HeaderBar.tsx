@@ -4,32 +4,41 @@ import type { ThemeMode } from '../types/changelog';
 import {
   BookOpenIcon,
   DownloadIcon,
+  LogOutIcon,
   MoonIcon,
   PlusIcon,
+  ShieldIcon,
   SunIcon,
 } from './Icons';
 
 interface HeaderBarProps {
   latestVersion: string;
   theme: ThemeMode;
+  isAdmin: boolean;
+  isDevMode: boolean;
   hasLocalModifications: boolean;
   onToggleTheme: () => void;
   onOpenNewRelease: () => void;
   onOpenImportExport: () => void;
   onOpenHiddenRules: () => void;
+  onLogoutAdmin: () => void;
 }
 
 /**
  * 顶部粘性极简导航栏
+ * NOTE: 普通访客仅展示浏览、隐藏机制速查与主题切换；全部发布与导入导出操作严格仅在管理员模式下渲染。
  */
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   latestVersion,
   theme,
+  isAdmin,
+  isDevMode,
   hasLocalModifications,
   onToggleTheme,
   onOpenNewRelease,
   onOpenImportExport,
   onOpenHiddenRules,
+  onLogoutAdmin,
 }) => {
   return (
     <header className="header-bar">
@@ -42,7 +51,20 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <span className="brand-divider">/</span>
           <span className="brand-subtitle">更新日志</span>
           <span className="version-pill-nav">{latestVersion}</span>
-          {hasLocalModifications && (
+          {isAdmin && (
+            <span
+              className="admin-mode-badge hide-on-mobile"
+              title={
+                isDevMode
+                  ? '当前为本地开发环境，已自动开启管理员维护权限'
+                  : '当前已通过管理员口令验证'
+              }
+            >
+              <ShieldIcon size={12} />
+              <span>管理员模式</span>
+            </span>
+          )}
+          {isAdmin && hasLocalModifications && (
             <span
               className="dirty-dot-badge hide-on-mobile"
               title="存在已保存在当前浏览器的本地编辑，可在「导入 / 导出」中导出同步到源码"
@@ -64,24 +86,38 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <span className="hide-on-mobile">隐藏机制</span>
           </button>
 
-          <button
-            type="button"
-            className="btn"
-            onClick={onOpenImportExport}
-            title="导出 JSON、TS 源码、Markdown 或 Steam BBCode，或导入备份"
-          >
-            <DownloadIcon />
-            <span className="hide-on-mobile">导入 / 导出</span>
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={onOpenImportExport}
+                title="导出 JSON、TS 源码、Markdown 或 Steam BBCode，或导入备份"
+              >
+                <DownloadIcon />
+                <span className="hide-on-mobile">导入 / 导出</span>
+              </button>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onOpenNewRelease}
-          >
-            <PlusIcon />
-            <span>发布新版本</span>
-          </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onOpenNewRelease}
+              >
+                <PlusIcon />
+                <span>发布新版本</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={onLogoutAdmin}
+                aria-label="退出管理员模式（切回访客只读视图）"
+                title="退出管理员模式（切回访客只读视图）"
+              >
+                <LogOutIcon />
+              </button>
+            </>
+          )}
 
           <button
             type="button"

@@ -6,12 +6,13 @@ import { ReleaseCard } from './components/ReleaseCard';
 import { SidebarTimeline } from './components/SidebarTimeline';
 import { ToastNotice } from './components/ToastNotice';
 import { MOD_METADATA } from './data/mod-metadata';
+import { useAdminAuth } from './hooks/useAdminAuth';
 import { useReleaseFilter } from './hooks/useReleaseFilter';
 import { useReleaseStore } from './hooks/useReleaseStore';
 import { useTheme } from './hooks/useTheme';
 import type { ReleaseEntry } from './types/changelog';
 
-// NOTE: 弹窗与抽屉面板采用懒加载，减小首屏 JS 体积，仅在用户触发操作时加载
+// NOTE: 弹窗与抽屉面板采用懒加载，减小首屏 JS 体积；管理员相关弹窗普通用户全程不会加载
 const ReleaseEditorModal = lazy(
   () => import('./components/ReleaseEditorModal')
 );
@@ -21,12 +22,24 @@ const ImportExportModal = lazy(
 const HiddenRulesDrawer = lazy(
   () => import('./components/HiddenRulesDrawer')
 );
+const AdminLoginModal = lazy(
+  () => import('./components/AdminLoginModal')
+);
 
 /**
- * Team PVP Balanced 整合包更新日志主应用
+ * New Team PVP Balanced CN 更新日志主应用
  */
 export function App() {
   const { theme, toggleTheme } = useTheme();
+  const {
+    isAdmin,
+    isDevMode,
+    canUnlockOnline,
+    loginModalOpen,
+    unlockWithPasscode,
+    logoutAdmin,
+    closeLoginModal,
+  } = useAdminAuth();
   const {
     releases,
     totalChangeCount,
@@ -36,7 +49,7 @@ export function App() {
     togglePinRelease,
     importFromJson,
     resetToBaseline,
-  } = useReleaseStore();
+  } = useReleaseStore(isAdmin);
 
   const {
     searchQuery,
@@ -132,16 +145,47 @@ export function App() {
     }
   }, []);
 
-  const handleOpenNewRelease = useCallback(() => {
-    setEditorState({ open: true, release: null });
+  // 若退出管理员模式，立即关闭所有管理类弹窗
+  useEffect(() => {
+    if (!isAdmin) {
+      setEditorState({ open: false, release: null });
+      setImportExportOpen(false);
+    }
+  }, [isAdmin]);
+
+  // 首次进入页面时若带有版本锚点（#release-...），平滑定位至目标版本
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash && hash.startsWith('#release-')) {
+      const target = document.getElementById(hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
   }, []);
 
-  const handleOpenEditRelease = useCallback((release: ReleaseEntry) => {
-    setEditorState({ open: true, release });
-  }, []);
+  const handleOpenNewRelease = useCallback(() => {
+    if (!isAdmin) {
+      return;
+    }
+    setEditorState({ open: true, release: null });
+  }, [isAdmin]);
+
+  const handleOpenEditRelease = useCallback(
+    (release: ReleaseEntry) => {
+      if (!isAdmin) {
+        return;
+      }
+      setEditorState({ open: true, release });
+    },
+    [isAdmin]
+  );
 
   const handleSaveRelease = useCallback(
     (entry: ReleaseEntry) => {
+      if (!isAdmin) {
+        return { ok: false, error: '当前为只读模式，仅管理员可执行修改。' };
+      }
       const result = saveRelease(entry);
       if (result.ok) {
         showToast(
@@ -152,20 +196,26 @@ export function App() {
       }
       return result;
     },
-    [editorState.release, saveRelease, showToast]
+    [editorState.release, isAdmin, saveRelease, showToast]
   );
 
   const handleDeleteRelease = useCallback(
     (releaseId: string) => {
+      if (!isAdmin) {
+        return;
+      }
       const target = releases.find((item) => item.id === releaseId);
       deleteRelease(releaseId);
       showToast(`已删除版本「${target?.version ?? releaseId}」`);
     },
-    [deleteRelease, releases, showToast]
+    [deleteRelease, isAdmin, releases, showToast]
   );
 
   const handleTogglePin = useCallback(
     (releaseId: string) => {
+      if (!isAdmin) {
+        return;
+      }
       const target = releases.find((item) => item.id === releaseId);
       togglePinRelease(releaseId);
       showToast(
@@ -174,8 +224,24 @@ export function App() {
           : `已置顶「${target?.version ?? ''}」`
       );
     },
-    [releases, showToast, togglePinRelease]
+    [isAdmin, releases, showToast, togglePinRelease]
   );
+
+  const handleUnlockAdmin = useCallback(
+    async (passcode: string) => {
+      const result = await unlockWithPasscode(passcode);
+      if (result.ok) {
+        showToast('已进入管理员维护模式');
+      }
+      return result;
+    },
+    [showToast, unlockWithPasscode]
+  );
+
+  const handleLogoutAdmin = useCallback(() => {
+    logoutAdmin();
+    showToast('已退出管理员模式，当前为普通访客只读视图');
+  }, [logoutAdmin, showToast]);
 
   const latestReleaseId = releases[0]?.id ?? null;
   const latestVersionLabel = releases[0]?.version ?? 'v1.0.0';
@@ -185,11 +251,18 @@ export function App() {
       <HeaderBar
         latestVersion={latestVersionLabel}
         theme={theme}
+        isAdmin={isAdmin}
+        isDevMode={isDevMode}
         hasLocalModifications={hasLocalModifications}
         onToggleTheme={toggleTheme}
         onOpenNewRelease={handleOpenNewRelease}
-        onOpenImportExport={() => setImportExportOpen(true)}
+        onOpenImportExport={() => {
+          if (isAdmin) {
+            setImportExportOpen(true);
+          }
+        }}
         onOpenHiddenRules={() => setHiddenRulesOpen(true)}
+        onLogoutAdmin={handleLogoutAdmin}
       />
 
       <ModOverviewBanner
@@ -245,6 +318,7 @@ export function App() {
                     displayedChanges={matchedChanges}
                     isLatest={release.id === latestReleaseId}
                     isPartiallyFiltered={isPartiallyFiltered}
+                    isAdmin={isAdmin}
                     searchQuery={searchQuery}
                     onEdit={handleOpenEditRelease}
                     onDelete={handleDeleteRelease}
@@ -263,12 +337,16 @@ export function App() {
           <span>
             {MOD_METADATA.name} · 致谢：{MOD_METADATA.specialThanks}
           </span>
-          <span>纯前端静态文档站 · 支持 JSON / TS 源码 / Markdown / Steam BBCode 导出</span>
+          <span>
+            {isAdmin
+              ? '管理员维护模式 · 导出 initial-releases.ts 提交至 GitHub 即可全群生效'
+              : '官方更新日志文档 · 仅模组管理员可维护发布'}
+          </span>
         </div>
       </footer>
 
       <Suspense fallback={null}>
-        {editorState.open && (
+        {isAdmin && editorState.open && (
           <ReleaseEditorModal
             editingRelease={editorState.release}
             onSave={handleSaveRelease}
@@ -276,7 +354,7 @@ export function App() {
           />
         )}
 
-        {importExportOpen && (
+        {isAdmin && importExportOpen && (
           <ImportExportModal
             releases={releases}
             hasLocalModifications={hasLocalModifications}
@@ -289,6 +367,14 @@ export function App() {
 
         {hiddenRulesOpen && (
           <HiddenRulesDrawer onClose={() => setHiddenRulesOpen(false)} />
+        )}
+
+        {loginModalOpen && !isAdmin && (
+          <AdminLoginModal
+            canUnlockOnline={canUnlockOnline}
+            onUnlock={handleUnlockAdmin}
+            onClose={closeLoginModal}
+          />
         )}
       </Suspense>
 

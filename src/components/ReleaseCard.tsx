@@ -8,7 +8,7 @@ import {
   groupChangesByType,
 } from '../utils/export-formats';
 import { HighlightText } from './HighlightText';
-import { CopyIcon, EditIcon, PinIcon, TrashIcon } from './Icons';
+import { CopyIcon, EditIcon, LinkIcon, PinIcon, TrashIcon } from './Icons';
 import { LeaderComparisonSection } from './LeaderComparisonSection';
 
 interface ReleaseCardProps {
@@ -16,6 +16,7 @@ interface ReleaseCardProps {
   displayedChanges: readonly ChangeItem[];
   isLatest: boolean;
   isPartiallyFiltered: boolean;
+  isAdmin: boolean;
   searchQuery: string;
   onEdit: (release: ReleaseEntry) => void;
   onDelete: (releaseId: string) => void;
@@ -25,7 +26,7 @@ interface ReleaseCardProps {
 
 /**
  * 单个版本发布卡片
- * 将该版本的变更条目按语义类型自动分组展示，并提供单版本复制 BBCode/Markdown、置顶、编辑与二次确认删除。
+ * 普通访客仅展示清爽只读视图与「复制链接」分享按钮；管理员模式下开放复制 BBCode/Markdown、置顶、编辑与删除。
  */
 export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
   ({
@@ -33,6 +34,7 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
     displayedChanges,
     isLatest,
     isPartiallyFiltered,
+    isAdmin,
     searchQuery,
     onEdit,
     onDelete,
@@ -47,6 +49,14 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
     );
 
     const primaryModuleMeta = MODULE_META_MAP[release.module];
+
+    const handleCopyPermalink = async () => {
+      const url = `${window.location.origin}${window.location.pathname}#release-${release.id}`;
+      const ok = await copyTextToClipboard(url);
+      if (ok) {
+        onNotify(`已复制「${release.version}」版本直达链接`);
+      }
+    };
 
     const handleCopyBBCode = async () => {
       const ok = await copyTextToClipboard(formatReleaseToSteamBBCode(release));
@@ -96,70 +106,84 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={handleCopyBBCode}
-              title="复制此版本的 Steam 创意工坊 BBCode 格式"
+              onClick={handleCopyPermalink}
+              title="复制此版本的直达分享链接"
             >
-              <CopyIcon size={13} />
-              <span>Steam</span>
+              <LinkIcon size={13} />
+              <span>复制链接</span>
             </button>
 
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={handleCopyMarkdown}
-              title="复制此版本的 Markdown 格式"
-            >
-              <CopyIcon size={13} />
-              <span>MD</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon-sm"
-              onClick={() => onTogglePin(release.id)}
-              title={release.isPinned ? '取消置顶' : '置顶该版本'}
-              aria-label={release.isPinned ? '取消置顶' : '置顶该版本'}
-            >
-              <PinIcon size={13} />
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon-sm"
-              onClick={() => onEdit(release)}
-              title="编辑该版本日志"
-              aria-label="编辑该版本日志"
-            >
-              <EditIcon size={13} />
-            </button>
-
-            {confirmingDelete ? (
+            {isAdmin && (
               <>
                 <button
                   type="button"
-                  className="btn btn-danger-solid btn-sm"
-                  onClick={() => onDelete(release.id)}
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleCopyBBCode}
+                  title="复制此版本的 Steam 创意工坊 BBCode 格式"
                 >
-                  确认删除
+                  <CopyIcon size={13} />
+                  <span>Steam</span>
                 </button>
+
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  onClick={() => setConfirmingDelete(false)}
+                  onClick={handleCopyMarkdown}
+                  title="复制此版本的 Markdown 格式"
                 >
-                  取消
+                  <CopyIcon size={13} />
+                  <span>MD</span>
                 </button>
+
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon-sm"
+                  onClick={() => onTogglePin(release.id)}
+                  title={release.isPinned ? '取消置顶' : '置顶该版本'}
+                  aria-label={release.isPinned ? '取消置顶' : '置顶该版本'}
+                >
+                  <PinIcon size={13} />
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon-sm"
+                  onClick={() => onEdit(release)}
+                  title="编辑该版本日志"
+                  aria-label="编辑该版本日志"
+                >
+                  <EditIcon size={13} />
+                </button>
+
+                {confirmingDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-danger-solid btn-sm"
+                      onClick={() => onDelete(release.id)}
+                    >
+                      确认删除
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setConfirmingDelete(false)}
+                    >
+                      取消
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon-sm"
+                    onClick={() => setConfirmingDelete(true)}
+                    title="删除该版本日志"
+                    aria-label="删除该版本日志"
+                  >
+                    <TrashIcon size={13} />
+                  </button>
+                )}
               </>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-danger btn-icon-sm"
-                onClick={() => setConfirmingDelete(true)}
-                title="删除该版本日志"
-                aria-label="删除该版本日志"
-              >
-                <TrashIcon size={13} />
-              </button>
             )}
           </div>
         </div>

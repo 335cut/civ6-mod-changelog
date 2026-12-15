@@ -127,6 +127,20 @@ button {
   white-space: nowrap;
 }
 
+.admin-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--type-added-fg);
+  background: var(--type-added-bg);
+  border: 1px solid var(--type-added-border);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
 .dirty-dot-badge {
   display: inline-flex;
   align-items: center;

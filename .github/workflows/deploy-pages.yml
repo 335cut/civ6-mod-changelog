@@ -32,6 +32,8 @@ jobs:
         run: npm ci
 
       - name: 类型检查与生产构建
+        env:
+          VITE_ADMIN_PASSCODE_HASH: ${{ secrets.VITE_ADMIN_PASSCODE_HASH }}
         run: npm run build
 
       - name: 配置 GitHub Pages

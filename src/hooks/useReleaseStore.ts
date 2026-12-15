@@ -48,17 +48,29 @@ export type ImportStrategy = 'replace' | 'merge';
 
 /**
  * 管理更新日志全量状态、增删改查、导入导出与本地持久化的自定义 Hook
+ * @param isAdmin 是否处于管理员模式；普通访客模式下强制返回内置官方基线数据，屏蔽一切写操作。
  */
-export function useReleaseStore() {
-  const [releases, setReleases] = useState<ReleaseEntry[]>(loadStoredReleases);
+export function useReleaseStore(isAdmin: boolean) {
+  const [adminReleases, setAdminReleases] = useState<ReleaseEntry[]>(
+    loadStoredReleases
+  );
+
+  const releases = isAdmin ? adminReleases : INITIAL_RELEASES;
 
   const baselineSignature = useMemo(() => JSON.stringify(INITIAL_RELEASES), []);
-  const currentSignature = useMemo(() => JSON.stringify(releases), [releases]);
-  const hasLocalModifications = currentSignature !== baselineSignature;
+  const currentSignature = useMemo(
+    () => JSON.stringify(adminReleases),
+    [adminReleases]
+  );
+  const hasLocalModifications =
+    isAdmin && currentSignature !== baselineSignature;
 
   useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
     try {
-      if (hasLocalModifications) {
+      if (currentSignature !== baselineSignature) {
         window.localStorage.setItem(RELEASES_STORAGE_KEY, currentSignature);
       } else {
         window.localStorage.removeItem(RELEASES_STORAGE_KEY);
@@ -66,7 +78,7 @@ export function useReleaseStore() {
     } catch {
       // 存储空间不足或隐私模式时忽略写入错误
     }
-  }, [currentSignature, hasLocalModifications]);
+  }, [baselineSignature, currentSignature, isAdmin]);
 
   const sortedReleases = useMemo(() => sortReleases(releases), [releases]);
 
@@ -76,53 +88,77 @@ export function useReleaseStore() {
   );
 
   /**
-   * 新增或更新一条版本记录
+   * 新增或更新一条版本记录（仅管理员可调用）
    */
-  const saveRelease = useCallback((candidate: ReleaseEntry): { ok: boolean; error?: string } => {
-    const validated = validateReleaseEntry(candidate);
-    if (!validated.ok || !validated.data) {
-      return { ok: false, error: validated.error ?? '版本数据校验未通过。' };
-    }
-
-    const cleanEntry = validated.data;
-    setReleases((prev) => {
-      const existingIndex = prev.findIndex((item) => item.id === cleanEntry.id);
-      if (existingIndex >= 0) {
-        const next = [...prev];
-        next[existingIndex] = cleanEntry;
-        return next;
+  const saveRelease = useCallback(
+    (candidate: ReleaseEntry): { ok: boolean; error?: string } => {
+      if (!isAdmin) {
+        return { ok: false, error: '当前为只读模式，仅管理员可执行修改。' };
       }
-      return [cleanEntry, ...prev];
-    });
+      const validated = validateReleaseEntry(candidate);
+      if (!validated.ok || !validated.data) {
+        return { ok: false, error: validated.error ?? '版本数据校验未通过。' };
+      }
 
-    return { ok: true };
-  }, []);
+      const cleanEntry = validated.data;
+      setAdminReleases((prev) => {
+        const existingIndex = prev.findIndex((item) => item.id === cleanEntry.id);
+        if (existingIndex >= 0) {
+          const next = [...prev];
+          next[existingIndex] = cleanEntry;
+          return next;
+        }
+        return [cleanEntry, ...prev];
+      });
+
+      return { ok: true };
+    },
+    [isAdmin]
+  );
 
   /**
-   * 删除指定版本记录
+   * 删除指定版本记录（仅管理员可调用）
    */
-  const deleteRelease = useCallback((releaseId: string) => {
-    setReleases((prev) => prev.filter((item) => item.id !== releaseId));
-  }, []);
+  const deleteRelease = useCallback(
+    (releaseId: string) => {
+      if (!isAdmin) {
+        return;
+      }
+      setAdminReleases((prev) => prev.filter((item) => item.id !== releaseId));
+    },
+    [isAdmin]
+  );
 
   /**
-   * 切换版本置顶状态
+   * 切换版本置顶状态（仅管理员可调用）
    */
-  const togglePinRelease = useCallback((releaseId: string) => {
-    setReleases((prev) =>
-      prev.map((item) =>
-        item.id === releaseId ? { ...item, isPinned: !item.isPinned } : item
-      )
-    );
-  }, []);
+  const togglePinRelease = useCallback(
+    (releaseId: string) => {
+      if (!isAdmin) {
+        return;
+      }
+      setAdminReleases((prev) =>
+        prev.map((item) =>
+          item.id === releaseId ? { ...item, isPinned: !item.isPinned } : item
+        )
+      );
+    },
+    [isAdmin]
+  );
 
   /**
-   * 从 JSON 字符串导入版本记录
+   * 从 JSON 字符串导入版本记录（仅管理员可调用）
    * @param jsonText 原始 JSON 文本
    * @param strategy replace 覆盖全量；merge 按 id 或版本号合并更新
    */
   const importFromJson = useCallback(
-    (jsonText: string, strategy: ImportStrategy): { ok: boolean; count?: number; error?: string } => {
+    (
+      jsonText: string,
+      strategy: ImportStrategy
+    ): { ok: boolean; count?: number; error?: string } => {
+      if (!isAdmin) {
+        return { ok: false, error: '当前为只读模式，仅管理员可导入数据。' };
+      }
       const result = parseImportedReleasesJson(jsonText);
       if (!result.ok || !result.data) {
         return { ok: false, error: result.error ?? '导入数据格式无效。' };
@@ -131,11 +167,11 @@ export function useReleaseStore() {
       const incoming = result.data;
 
       if (strategy === 'replace') {
-        setReleases(incoming);
+        setAdminReleases(incoming);
         return { ok: true, count: incoming.length };
       }
 
-      setReleases((prev) => {
+      setAdminReleases((prev) => {
         const merged = [...prev];
         for (const entry of incoming) {
           const idx = merged.findIndex(
@@ -152,15 +188,18 @@ export function useReleaseStore() {
 
       return { ok: true, count: incoming.length };
     },
-    []
+    [isAdmin]
   );
 
   /**
-   * 重置本地修改，恢复为内置初始日志基线
+   * 重置本地修改，恢复为内置初始日志基线（仅管理员可调用）
    */
   const resetToBaseline = useCallback(() => {
-    setReleases(INITIAL_RELEASES);
-  }, []);
+    if (!isAdmin) {
+      return;
+    }
+    setAdminReleases(INITIAL_RELEASES);
+  }, [isAdmin]);
 
   return {
     releases: sortedReleases,

@@ -40,8 +40,15 @@ npm run preview
 2. **GitHub Pages**：
    - 将 `dist/` 目录产物发布至 `gh-pages` 分支，或配置 GitHub Actions 自动构建部署即可。
 
+## 权限与安全说明
+
+- **线上普通访客（默认只读）**：线上生产构建自动隐藏「发布新版本」「导入 / 导出」「编辑」「置顶」「删除」等一切写操作控件，普通群友仅可浏览更新日志、查看领袖前后对比图、检索隐藏机制与复制版本分享链接。
+- **管理员维护方式（二选一）**：
+  1. **推荐（本地维护 + GitHub 权限发布）**：本地运行 `npm run dev` 会自动启用管理员工具栏，编辑日志并导出覆盖 `src/data/initial-releases.ts`，提交并推送至 GitHub 仓库后由 GitHub Actions 自动发布；
+  2. **可选（线上口令解锁）**：在 GitHub 仓库 `Settings → Secrets and variables → Actions` 新增名为 `VITE_ADMIN_PASSCODE_HASH` 的 Secret（填入自定义管理员口令的 64 位小写 SHA-256 哈希），重新部署后管理员可通过在网址末尾加 `?admin=1` 或按快捷键 `Ctrl + Shift + L` 验密解锁当前会话。
+
 ## 日常维护工作流
 
-1. 打开网站点击「发布新版本」录入本次 Mod 改动（可使用「批量粘贴草稿」提速）；
-2. 在版本卡片点击「Steam」一键复制 BBCode 粘贴至 Steam 创意工坊；
-3. 点击右上角「导入 / 导出」→ 选择「源码同步 (TS)」→ 下载 `initial-releases.ts` 覆盖 `src/data/initial-releases.ts` 并提交代码，线上网站即自动更新。
+1. 在本地运行 `npm run dev` 打开管理员模式（或直接联系助手修改并推送）；
+2. 点击「发布新版本」录入改动与领袖前后对比图，卡片点「Steam」可一键复制 BBCode 贴至创意工坊；
+3. 点「导入 / 导出」→「源码同步 (TS)」下载覆盖 `src/data/initial-releases.ts` 并提交代码，线上网站即自动更新。
