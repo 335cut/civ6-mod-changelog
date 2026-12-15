@@ -1,9 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { FilterBar } from './components/FilterBar';
 import { HeaderBar } from './components/HeaderBar';
-import { ArrowDownIcon, ArrowUpIcon } from './components/Icons';
 import { ModOverviewBanner } from './components/ModOverviewBanner';
 import { ReleaseCard } from './components/ReleaseCard';
+import { SidebarTimeline } from './components/SidebarTimeline';
 import { ToastNotice } from './components/ToastNotice';
 import { MOD_METADATA } from './data/mod-metadata';
 import { useAdminAuth } from './hooks/useAdminAuth';
@@ -22,12 +22,15 @@ const ImportExportModal = lazy(
 const HiddenRulesDrawer = lazy(
   () => import('./components/HiddenRulesDrawer')
 );
-const FeedbackModal = lazy(() => import('./components/FeedbackModal'));
-const AdminLoginModal = lazy(() => import('./components/AdminLoginModal'));
+const FeedbackModal = lazy(
+  () => import('./components/FeedbackModal')
+);
+const AdminLoginModal = lazy(
+  () => import('./components/AdminLoginModal')
+);
 
 /**
  * New Team PVP Balanced CN 更新日志主应用
- * NOTE: 居中极简单栏架构，首屏直出最新续更内容与领袖前后对比图；原 4 分包历史基线默认折叠收纳，搜索时自动展开穿透检索。
  */
 export function App() {
   const { theme, toggleTheme } = useTheme();
@@ -42,6 +45,7 @@ export function App() {
   } = useAdminAuth();
   const {
     releases,
+    totalChangeCount,
     hasLocalModifications,
     saveRelease,
     deleteRelease,
@@ -53,18 +57,19 @@ export function App() {
   const {
     searchQuery,
     setSearchQuery,
-    selectedBoard,
-    setSelectedBoard,
-    isSearching,
+    selectedModule,
+    setSelectedModule,
+    selectedChangeType,
+    setSelectedChangeType,
     isFiltering,
     filteredReleases,
-    latestViews,
-    legacyViews,
     matchedChangeTotal,
     resetFilters,
   } = useReleaseFilter(releases);
 
-  const [legacyExpanded, setLegacyExpanded] = useState(false);
+  const [activeReleaseId, setActiveReleaseId] = useState<string | null>(
+    () => releases[0]?.id ?? null
+  );
   const [editorState, setEditorState] = useState<{
     open: boolean;
     release: ReleaseEntry | null;
@@ -95,6 +100,55 @@ export function App() {
     };
   }, []);
 
+  // 监听可视区域内的版本卡片，实时同步左侧时间线高亮节点
+  useEffect(() => {
+    const visibleIds = filteredReleases.map((item) => item.release.id);
+    if (visibleIds.length === 0) {
+      setActiveReleaseId(null);
+      return;
+    }
+
+    setActiveReleaseId((prev) =>
+      prev && visibleIds.includes(prev) ? prev : visibleIds[0]
+    );
+
+    if (typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleEntry = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort(
+            (a, b) => a.boundingClientRect.top - b.boundingClientRect.top
+          )[0];
+
+        const releaseId = visibleEntry?.target.getAttribute('data-release-id');
+        if (releaseId) {
+          setActiveReleaseId(releaseId);
+        }
+      },
+      {
+        rootMargin: '-96px 0px -65% 0px',
+        threshold: 0,
+      }
+    );
+
+    const nodes = document.querySelectorAll<HTMLElement>('[data-release-id]');
+    nodes.forEach((node) => observer.observe(node));
+
+    return () => observer.disconnect();
+  }, [filteredReleases]);
+
+  const handleSelectRelease = useCallback((releaseId: string) => {
+    setActiveReleaseId(releaseId);
+    const target = document.getElementById(`release-${releaseId}`);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
   // 若退出管理员模式，立即关闭所有管理类弹窗
   useEffect(() => {
     if (!isAdmin) {
@@ -103,26 +157,16 @@ export function App() {
     }
   }, [isAdmin]);
 
-  // 首次进入页面时若带有版本锚点（#release-...），若是历史归档版本则自动展开并平滑滚动定位
+  // 首次进入页面时若带有版本锚点（#release-...），平滑定位至目标版本
   useEffect(() => {
     const hash = window.location.hash;
-    if (!hash || !hash.startsWith('#release-')) {
-      return;
-    }
-    const targetReleaseId = hash.slice('#release-'.length);
-    const isTargetingLegacy = releases.some(
-      (item) => item.id === targetReleaseId && item.isLegacyBaseline
-    );
-    if (isTargetingLegacy) {
-      setLegacyExpanded(true);
-    }
-    window.setTimeout(() => {
+    if (hash && hash.startsWith('#release-')) {
       const target = document.getElementById(hash.slice(1));
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
-    }, 60);
-  }, [releases]);
+    }
+  }, []);
 
   const handleOpenNewRelease = useCallback(() => {
     if (!isAdmin) {
@@ -203,14 +247,8 @@ export function App() {
     showToast('已退出管理员模式，当前为普通访客只读视图');
   }, [logoutAdmin, showToast]);
 
-  const primaryLatestRelease =
-    releases.find((item) => !item.isLegacyBaseline) ?? releases[0];
-  const latestReleaseId = primaryLatestRelease?.id ?? null;
-  const latestVersionLabel = primaryLatestRelease?.version ?? 'v1.0.1';
-
-  // 搜索时若历史归档中有命中，自动展开以便玩家一眼看到历史检索结果
-  const shouldShowLegacyList =
-    legacyExpanded || (isSearching && legacyViews.length > 0);
+  const latestReleaseId = releases[0]?.id ?? null;
+  const latestVersionLabel = releases[0]?.version ?? 'v1.0.0';
 
   return (
     <div className="app-shell">
@@ -233,155 +271,76 @@ export function App() {
       />
 
       <ModOverviewBanner
-        latestVersion={latestVersionLabel}
-        onOpenFeedback={() => setFeedbackOpen(true)}
-        onOpenHiddenRules={() => setHiddenRulesOpen(true)}
+        releaseCount={releases.length}
+        totalChangeCount={totalChangeCount}
         onNotify={showToast}
       />
 
-      <main className="container container-narrow main-single-column">
-        <FilterBar
-          searchQuery={searchQuery}
-          selectedBoard={selectedBoard}
-          isFiltering={isFiltering}
-          matchedReleaseCount={filteredReleases.length}
-          matchedChangeCount={matchedChangeTotal}
-          onSearchChange={setSearchQuery}
-          onBoardChange={setSelectedBoard}
-          onResetFilters={resetFilters}
+      <main className="container main-layout">
+        <SidebarTimeline
+          releases={filteredReleases.map((item) => item.release)}
+          activeReleaseId={activeReleaseId}
+          selectedModule={selectedModule}
+          onSelectRelease={handleSelectRelease}
+          onSelectModule={setSelectedModule}
         />
 
-        {filteredReleases.length === 0 ? (
-          <div className="empty-state">
-            <h3>未找到匹配的更新记录</h3>
-            <p>尝试换一个关键词，或切回「全部板块」查看最新改动。</p>
-            {isFiltering && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={resetFilters}
-              >
-                清空筛选
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* 1. 核心焦点：最新续更内容 */}
-            {latestViews.length > 0 && (
-              <section className="release-section" aria-label="最新更新内容">
-                {latestViews.length > 1 && (
-                  <div className="version-jump-bar" aria-label="版本快速跳转">
-                    {latestViews.map(({ release }) => (
-                      <button
-                        key={release.id}
-                        type="button"
-                        className="version-jump-chip"
-                        onClick={() => {
-                          document
-                            .getElementById(`release-${release.id}`)
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }}
-                      >
-                        <span>{release.version}</span>
-                        <span className="version-jump-date">{release.date}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+        <div className="content-column">
+          <FilterBar
+            searchQuery={searchQuery}
+            selectedModule={selectedModule}
+            selectedChangeType={selectedChangeType}
+            isFiltering={isFiltering}
+            matchedReleaseCount={filteredReleases.length}
+            matchedChangeCount={matchedChangeTotal}
+            onSearchChange={setSearchQuery}
+            onModuleChange={setSelectedModule}
+            onChangeTypeChange={setSelectedChangeType}
+            onResetFilters={resetFilters}
+          />
 
-                <div className="release-list">
-                  {latestViews.map(
-                    ({ release, matchedChanges, isPartiallyFiltered }) => (
-                      <ReleaseCard
-                        key={release.id}
-                        release={release}
-                        displayedChanges={matchedChanges}
-                        isLatest={release.id === latestReleaseId}
-                        isPartiallyFiltered={isPartiallyFiltered}
-                        isAdmin={isAdmin}
-                        searchQuery={searchQuery}
-                        onEdit={handleOpenEditRelease}
-                        onDelete={handleDeleteRelease}
-                        onTogglePin={handleTogglePin}
-                        onNotify={showToast}
-                      />
-                    )
-                  )}
-                </div>
-              </section>
-            )}
-
-            {/* 2. 折叠收纳：原版 4 分包历史基线与早期记录（平时不干扰视线，搜索自动穿透展开） */}
-            {legacyViews.length > 0 && (
-              <section
-                className="legacy-archive-section"
-                aria-label="原版分包历史基线归档"
-              >
+          {filteredReleases.length === 0 ? (
+            <div className="empty-state">
+              <h3>未找到匹配的更新日志</h3>
+              <p>尝试更换关键词，或清空当前的模块与变更类型筛选条件。</p>
+              {isFiltering && (
                 <button
                   type="button"
-                  className="legacy-archive-toggle"
-                  aria-expanded={shouldShowLegacyList}
-                  onClick={() => setLegacyExpanded((prev) => !prev)}
+                  className="btn btn-primary btn-sm"
+                  onClick={resetFilters}
                 >
-                  <div className="legacy-archive-toggle-text">
-                    <strong>
-                      {isSearching
-                        ? `历史基线命中 ${legacyViews.length} 个旧版本`
-                        : `原分包历史基线归档（${legacyViews.length} 个历史版本）`}
-                    </strong>
-                    <span>
-                      {shouldShowLegacyList
-                        ? '点击收起历史基线记录'
-                        : '包含基础 4.86、结社 3.93、行业 1.01 与地图 4.61 历史基线，点击展开或直接上方搜索查阅'}
-                    </span>
-                  </div>
-                  <span className="legacy-archive-toggle-icon">
-                    {shouldShowLegacyList ? (
-                      <>
-                        <span>收起</span>
-                        <ArrowUpIcon size={14} />
-                      </>
-                    ) : (
-                      <>
-                        <span>展开</span>
-                        <ArrowDownIcon size={14} />
-                      </>
-                    )}
-                  </span>
+                  清空全部筛选
                 </button>
-
-                {shouldShowLegacyList && (
-                  <div className="release-list legacy-release-list">
-                    {legacyViews.map(
-                      ({ release, matchedChanges, isPartiallyFiltered }) => (
-                        <ReleaseCard
-                          key={release.id}
-                          release={release}
-                          displayedChanges={matchedChanges}
-                          isLatest={false}
-                          isPartiallyFiltered={isPartiallyFiltered}
-                          isAdmin={isAdmin}
-                          searchQuery={searchQuery}
-                          onEdit={handleOpenEditRelease}
-                          onDelete={handleDeleteRelease}
-                          onTogglePin={handleTogglePin}
-                          onNotify={showToast}
-                        />
-                      )
-                    )}
-                  </div>
-                )}
-              </section>
-            )}
-          </>
-        )}
+              )}
+            </div>
+          ) : (
+            <div className="release-list">
+              {filteredReleases.map(
+                ({ release, matchedChanges, isPartiallyFiltered }) => (
+                  <ReleaseCard
+                    key={release.id}
+                    release={release}
+                    displayedChanges={matchedChanges}
+                    isLatest={release.id === latestReleaseId}
+                    isPartiallyFiltered={isPartiallyFiltered}
+                    isAdmin={isAdmin}
+                    searchQuery={searchQuery}
+                    onEdit={handleOpenEditRelease}
+                    onDelete={handleDeleteRelease}
+                    onTogglePin={handleTogglePin}
+                    onNotify={showToast}
+                  />
+                )
+              )}
+            </div>
+          )}
+        </div>
       </main>
 
       <footer className="site-footer">
-        <div className="container container-narrow footer-inner">
+        <div className="container footer-inner">
           <span>
-            {MOD_METADATA.shortName} · 致谢：{MOD_METADATA.specialThanks}
+            {MOD_METADATA.name} · 致谢：{MOD_METADATA.specialThanks}
           </span>
           <span>
             {isAdmin

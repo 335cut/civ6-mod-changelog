@@ -2,7 +2,6 @@ import type {
   CategoryMeta,
   ChangeType,
   ChangeTypeMeta,
-  CoreBoardCategory,
   HiddenRuleItem,
   ModMetadata,
   ModuleCategory,
@@ -61,64 +60,7 @@ export const MOD_METADATA: ModMetadata = {
   ],
 };
 
-/**
- * 将历史遗留的 all-in-one 模块统一归并到「文明与基础」板块，消除玩家理解成本
- */
-export function normalizeBoardCategory(
-  module: ModuleCategory
-): CoreBoardCategory {
-  return module === 'all-in-one' ? 'base' : module;
-}
-
-/** 面向玩家的四大核心板块配置（驱动顶部板块筛选与卡片内部分组） */
-export const BOARD_CATEGORIES: readonly {
-  id: CoreBoardCategory;
-  label: string;
-  shortLabel: string;
-  description: string;
-}[] = [
-  {
-    id: 'base',
-    label: '文明与基础',
-    shortLabel: '文明与基础',
-    description: '文明、领袖、特色建筑、兵种与通用基础改动',
-  },
-  {
-    id: 'secret-societies',
-    label: '秘密结社',
-    shortLabel: '秘密结社',
-    description: '秘密结社触发机制、晋升与特色建筑改动',
-  },
-  {
-    id: 'monopolies',
-    label: '行业垄断',
-    shortLabel: '行业垄断',
-    description: '垄断与公司模式、行业、公司与大亨产品收益',
-  },
-  {
-    id: 'map',
-    label: '竞技地图',
-    shortLabel: '竞技地图',
-    description: '推荐地图、竖向大陆、出生分布与资源保底',
-  },
-];
-
-/** 四大板块快速索引表 */
-export const BOARD_META_MAP: Record<
-  CoreBoardCategory,
-  { id: CoreBoardCategory; label: string; shortLabel: string; description: string }
-> = BOARD_CATEGORIES.reduce(
-  (acc, item) => {
-    acc[item.id] = item;
-    return acc;
-  },
-  {} as Record<
-    CoreBoardCategory,
-    { id: CoreBoardCategory; label: string; shortLabel: string; description: string }
-  >
-);
-
-/** 全部模块分类元数据（保留兼容编辑器与导入校验） */
+/** 全部模块分类元数据（有序数组，驱动筛选器与表单下拉） */
 export const MODULE_CATEGORIES: readonly CategoryMeta[] = [
   {
     id: 'all-in-one',

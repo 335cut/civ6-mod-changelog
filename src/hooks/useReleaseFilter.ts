@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
-import { normalizeBoardCategory } from '../data/mod-metadata';
-import type { CoreBoardCategory, ReleaseEntry } from '../types/changelog';
+import type { ChangeType, ModuleCategory, ReleaseEntry } from '../types/changelog';
 
-export type BoardFilterValue = 'all' | CoreBoardCategory;
+export type ModuleFilterValue = 'all' | ModuleCategory;
+export type ChangeTypeFilterValue = 'all' | ChangeType;
 
 /** 经过筛选后的版本展示模型 */
 export interface FilteredReleaseView {
@@ -14,21 +14,26 @@ export interface FilteredReleaseView {
 }
 
 /**
- * 管理关键词检索与四大游戏板块筛选的自定义 Hook
- * NOTE: 移除了零碎的「新增/平衡/调整/修复/移除」类型筛选与「整合包」抽象分类，
- * 并自动区分「最新续更内容」与「原分包历史基线」，让首屏聚焦最新改动、搜索穿透全量历史。
+ * 管理关键词检索、子模块筛选与变更类型筛选的自定义 Hook
+ * @param releases 原始已排序版本列表
  */
 export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedBoard, setSelectedBoard] = useState<BoardFilterValue>('all');
+  const [selectedModule, setSelectedModule] = useState<ModuleFilterValue>('all');
+  const [selectedChangeType, setSelectedChangeType] =
+    useState<ChangeTypeFilterValue>('all');
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const isSearching = normalizedQuery.length > 0;
-  const isFiltering = isSearching || selectedBoard !== 'all';
+
+  const isFiltering =
+    normalizedQuery.length > 0 ||
+    selectedModule !== 'all' ||
+    selectedChangeType !== 'all';
 
   const resetFilters = useCallback(() => {
     setSearchQuery('');
-    setSelectedBoard('all');
+    setSelectedModule('all');
+    setSelectedChangeType('all');
   }, []);
 
   const filteredReleases = useMemo<FilteredReleaseView[]>(() => {
@@ -44,25 +49,30 @@ export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
 
     for (const release of releases) {
       const releaseHeaderMatchesQuery =
-        isSearching &&
+        normalizedQuery.length > 0 &&
         (release.version.toLowerCase().includes(normalizedQuery) ||
           release.title.toLowerCase().includes(normalizedQuery) ||
           release.summary.toLowerCase().includes(normalizedQuery) ||
           release.date.includes(normalizedQuery));
 
       const matchedChanges = release.changes.filter((change) => {
-        const changeBoard = normalizeBoardCategory(change.module);
-        const boardMatch =
-          selectedBoard === 'all' || changeBoard === selectedBoard;
+        const moduleMatch =
+          selectedModule === 'all' ||
+          change.module === selectedModule ||
+          release.module === selectedModule;
 
-        if (!boardMatch) {
+        const typeMatch =
+          selectedChangeType === 'all' || change.type === selectedChangeType;
+
+        if (!moduleMatch || !typeMatch) {
           return false;
         }
 
-        if (!isSearching) {
+        if (!normalizedQuery) {
           return true;
         }
 
+        // 若版本标题/版本号本身命中关键词，则放行该版本下符合模块与类型条件的全部条目
         if (releaseHeaderMatchesQuery) {
           return true;
         }
@@ -85,18 +95,7 @@ export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
     }
 
     return results;
-  }, [isFiltering, isSearching, normalizedQuery, releases, selectedBoard]);
-
-  // 将展示列表清晰拆分为「最新续更」与「原版历史基线归档」
-  const latestViews = useMemo(
-    () => filteredReleases.filter((item) => !item.release.isLegacyBaseline),
-    [filteredReleases]
-  );
-
-  const legacyViews = useMemo(
-    () => filteredReleases.filter((item) => Boolean(item.release.isLegacyBaseline)),
-    [filteredReleases]
-  );
+  }, [isFiltering, normalizedQuery, releases, selectedChangeType, selectedModule]);
 
   const matchedChangeTotal = useMemo(
     () =>
@@ -107,13 +106,12 @@ export function useReleaseFilter(releases: readonly ReleaseEntry[]) {
   return {
     searchQuery,
     setSearchQuery,
-    selectedBoard,
-    setSelectedBoard,
-    isSearching,
+    selectedModule,
+    setSelectedModule,
+    selectedChangeType,
+    setSelectedChangeType,
     isFiltering,
     filteredReleases,
-    latestViews,
-    legacyViews,
     matchedChangeTotal,
     resetFilters,
   };

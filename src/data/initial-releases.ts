@@ -9,12 +9,28 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     id: 'rel-v1-0-1',
     version: 'v1.0.1',
     date: '2026-12-15',
-    title: '马其顿与阿兹特克重做 · 全结社 100% 触发 · 融合竖向大陆',
+    title: 'New Team PVP Balanced CN 更新 · 全结社 100% 触发、马其顿与阿兹特克调整',
     summary:
-      '重做马其顿文明与亚历山大领袖能力、调整阿兹特克蹴球场为 6 环辐射半价建筑；全部秘密结社改为四途径 100% 必触发；无冲突融合「竖向大陆纷乱特别版」地图，并默认开启垄断模式。',
-    module: 'base',
+      '模组正式更名为「New Team PVP Balanced CN（4合一整合包）」，将全部秘密结社调整为四途径 100% 必触发，重做马其顿文明与亚历山大领袖能力，并调整阿兹特克特色建筑蹴球场机制。',
+    module: 'all-in-one',
     isPinned: true,
     changes: [
+      {
+        id: 'chg-v1-0-1-1',
+        type: 'changed',
+        module: 'all-in-one',
+        target: '模组更名与简介',
+        content:
+          '模组正式更名为「New Team PVP Balanced CN 1.01（4合一整合包）」，采用金色高亮标题样式，完善简介中的四分包复用说明（基础 4.86 / 结社 3.93 / 行业 1.01 / 地图 4.61）与致敬感谢名单。',
+      },
+      {
+        id: 'chg-v1-0-1-2',
+        type: 'balanced',
+        module: 'secret-societies',
+        target: '秘密结社触发机制',
+        content:
+          '全部秘密结社调整为四途径全触发（清除蛮族营地、探索部落村庄、发现自然奇观、向城邦派遣使者），且所有玩家均为 100% 必触发。',
+      },
       {
         id: 'chg-v1-0-1-3',
         type: 'added',
@@ -38,38 +54,6 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         target: '阿兹特克 · 蹴球场',
         content:
           '调整为竞技场的半价建筑（标准造价 75 / 联机 37），辐射范围改为 6 个单元格内所有市中心（每城仅生效 1 次）；文化值产出由 +3 调整为 +2，宜居度由 2 点调整为 1 点，移除大将军点数；保留 +2 信仰值与「保护地球」后 +1 旅游业绩。',
-      },
-      {
-        id: 'chg-v1-0-1-2',
-        type: 'balanced',
-        module: 'secret-societies',
-        target: '秘密结社触发机制',
-        content:
-          '全部秘密结社调整为四途径全触发（清除蛮族营地、探索部落村庄、发现自然奇观、向城邦派遣使者），且所有玩家均为 100% 必触发。',
-      },
-      {
-        id: 'chg-v1-0-1-6',
-        type: 'fixed',
-        module: 'secret-societies',
-        target: '批量生产 · 造船厂显示',
-        content:
-          '修复科技树「批量生产」节点缺失「造船厂」图标显示的问题。',
-      },
-      {
-        id: 'chg-v1-0-1-7',
-        type: 'added',
-        module: 'monopolies',
-        target: '垄断与公司模式',
-        content:
-          '建房启用整合包后默认自动勾选「垄断与公司模式」，与默认开启「秘密结社模式」保持一致，免去每次开房手动核对。',
-      },
-      {
-        id: 'chg-v1-0-1-8',
-        type: 'added',
-        module: 'map',
-        target: '竖向大陆纷乱特别版',
-        content:
-          '独立隔离融合「竖向大陆纷乱特别版」地图脚本，与原推荐地图完全互不冲突；建房选择该图时支持 16/18 人尺寸与地图宽度调整滑块（请关闭单独订阅的竖向大陆分包）。',
       },
     ],
     comparisons: [
@@ -101,7 +85,6 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     summary:
       '完成基础 4.86、结社 3.93、行业 1.01 与地图 4.61 的单一模组本地整合，补齐自动勾选垄断模式配置并修复科技树「批量生产」不显示造船厂的问题。',
     module: 'all-in-one',
-    isLegacyBaseline: true,
     changes: [
       {
         id: 'chg-v1-0-0-1',
@@ -153,7 +136,6 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     summary:
       '整合自工坊基础 4.86（3475004450），汇总近期 4 轮文明平衡调整、奢侈资源产出改动、万神殿增强及多处文明百科描述纠错。',
     module: 'base',
-    isLegacyBaseline: true,
     changes: [
       {
         id: 'chg-base-1',
@@ -244,7 +226,6 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     summary:
       '整合自工坊结社 3.93（3475173328），重做吸血鬼城堡产出计算方式以根治联机视野重载，调整镀金船厂/镀金宝库造价与夜莺间谍上限。',
     module: 'secret-societies',
-    isLegacyBaseline: true,
     changes: [
       {
         id: 'chg-ss-1',
@@ -295,7 +276,6 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     summary:
       '整合自工坊地图 4.61（3344571433），完善 55 地图尺寸与冻土平衡、实现马铁双保底、一环 2-2 保底及西班牙异大陆判定修复。',
     module: 'map',
-    isLegacyBaseline: true,
     changes: [
       {
         id: 'chg-map-1',
@@ -353,7 +333,6 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
     summary:
       '整合自工坊行业 1.01（2673025199），全面收紧垄断与公司模式的百分比收益曲线，防止中后期单城雪球滚得过快。',
     module: 'monopolies',
-    isLegacyBaseline: true,
     changes: [
       {
         id: 'chg-mono-1',
