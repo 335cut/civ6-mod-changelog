@@ -8,10 +8,10 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
   {
     id: 'rel-v1-0-1',
     version: 'v1.0.1',
-    date: '2026-12-14',
-    title: 'New Team PVP Balanced CN 更新 · 全结社 100% 触发与马其顿重做',
+    date: '2026-12-15',
+    title: 'New Team PVP Balanced CN 更新 · 全结社 100% 触发、马其顿与阿兹特克调整',
     summary:
-      '模组正式更名为「New Team PVP Balanced CN（4合一整合包）」，将全部秘密结社调整为四途径 100% 必触发，并重做马其顿文明与亚历山大领袖能力。',
+      '模组正式更名为「New Team PVP Balanced CN（4合一整合包）」，将全部秘密结社调整为四途径 100% 必触发，重做马其顿文明与亚历山大领袖能力，并调整阿兹特克特色建筑蹴球场机制。',
     module: 'all-in-one',
     isPinned: true,
     changes: [
@@ -47,6 +47,14 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         content:
           '移除原「解锁雇佣兵后大将军点数 +35%、解锁民族主义后 +50%」；改为近战与重骑兵单位在攻击相同兵种目标时 +2 战斗力，且解锁「军事传统」市政后额外获得 +20% 大将军点数（不含项目提供的大将军点数）。',
       },
+      {
+        id: 'chg-v1-0-1-5',
+        type: 'balanced',
+        module: 'base',
+        target: '阿兹特克 · 蹴球场',
+        content:
+          '调整为竞技场的半价建筑（标准造价 75 / 联机 37），辐射范围改为 6 个单元格内所有市中心（每城仅生效 1 次）；文化值产出由 +3 调整为 +2，宜居度由 2 点调整为 1 点，移除大将军点数；保留 +2 信仰值与「保护地球」后 +1 旅游业绩。',
+      },
     ],
     comparisons: [
       {
@@ -55,6 +63,15 @@ export const INITIAL_RELEASES: ReleaseEntry[] = [
         caption: '希腊文化融合新增军营/剧院 +25% 生产力；直至世界尽头重做为同兵种进攻 +2 战斗力与军事传统 +20% 大将军点数',
         beforeImage: './images/v1.0.1/alexander-before.jpg',
         afterImage: './images/v1.0.1/alexander-after.jpg',
+        beforeLabel: '改动前',
+        afterLabel: '改动后',
+      },
+      {
+        id: 'cmp-v1-0-1-montezuma',
+        title: '蒙特祖玛 · 阿兹特克',
+        caption: '蹴球场调整为半价建筑且辐射范围 6 环；文化改为 +2、宜居度改为 1 点、移除大将军点数',
+        beforeImage: './images/v1.0.1/montezuma-before.jpg',
+        afterImage: './images/v1.0.1/montezuma-after.jpg',
         beforeLabel: '改动前',
         afterLabel: '改动后',
       },
