@@ -126,6 +126,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [copiedJustNow, setCopiedJustNow] = useState(false);
   const [submittingDirect, setSubmittingDirect] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
 
   const [stateFilter, setStateFilter] = useState<IssueStateFilter>('all');
   const [kindFilter, setKindFilter] = useState<IssueKindFilter>('all');
@@ -283,14 +284,23 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
     setSubmittingDirect(true);
     setFormError(null);
-    const result = await submitFeedbackToEndpoint(directEndpoint, draft);
+    const result = await submitFeedbackToEndpoint(
+      directEndpoint,
+      draft,
+      honeypot
+    );
     setSubmittingDirect(false);
 
     if (result.ok) {
       lastDirectSubmitRef.current = Date.now();
       clearDraft();
-      onNotify('反馈已成功提交给维护组，感谢你的宝贵建议！');
-      onClose();
+      setHoneypot('');
+      const numberLabel = result.issueNumber
+        ? `（#${result.issueNumber}）`
+        : '';
+      onNotify(`反馈已提交成功${numberLabel}，已同步至「反馈进度」列表！`);
+      setActiveTab('board');
+      void fetchIssues(true);
     } else {
       setFormError(result.error ?? '在线提交失败，请稍后重试。');
     }
@@ -507,13 +517,25 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     }
                   />
                 </label>
+
+                {/* 防自动化机器人蜜罐字段：对正常人类用户完全不可见 */}
+                <input
+                  type="text"
+                  name="website"
+                  className="sr-honeypot-field"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  value={honeypot}
+                  onChange={(event) => setHoneypot(event.target.value)}
+                />
               </div>
 
               <div className="feedback-channel-note">
                 <AlertCircleIcon size={14} />
                 <span>
                   {directEndpoint
-                    ? '支持网页直接在线提交；也可选择前往 GitHub 建单追踪回复，或一键复制规范模板粘贴到交流群。'
+                    ? '无需注册或登录任何账号，点击「直接提交反馈」即可立即登记，提交后将自动展示在「反馈进度」列表中追踪状态。'
                     : '有 GitHub 账号可点击「前往 GitHub 提交」自动建单并在「反馈进度」追踪状态；无账号或国内直连较慢时，点击「一键复制发群」直接粘贴到交流群或 Steam 评论区即可。'}
                 </span>
               </div>
@@ -540,16 +562,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  className={directEndpoint ? 'btn' : 'btn btn-primary'}
-                  onClick={handleOpenGitHubIssue}
-                >
-                  <ExternalLinkIcon size={14} />
-                  <span>前往 GitHub 提交</span>
-                </button>
-
-                {directEndpoint && (
+                {directEndpoint ? (
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -558,8 +571,17 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   >
                     <SendIcon size={14} />
                     <span>
-                      {submittingDirect ? '提交中…' : '直接在线提交'}
+                      {submittingDirect ? '提交中…' : '直接提交反馈'}
                     </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleOpenGitHubIssue}
+                  >
+                    <ExternalLinkIcon size={14} />
+                    <span>前往 GitHub 提交</span>
                   </button>
                 )}
               </div>

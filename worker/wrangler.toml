@@ -1,0 +1,8 @@
+name = "civ6-changelog-feedback"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_OWNER = "335cut"
+GITHUB_REPO = "civ6-mod-changelog"
+ALLOWED_ORIGINS = "https://maoka.top,https://www.maoka.top,https://335cut.github.io"

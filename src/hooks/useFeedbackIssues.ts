@@ -5,6 +5,7 @@ import {
 } from '../types/feedback';
 import {
   extractIssuePlainSummary,
+  getConfiguredFeedbackEndpoint,
   isSafeExternalUrl,
 } from '../utils/feedback-format';
 
@@ -98,36 +99,75 @@ export function useFeedbackIssues() {
 
   const lastFetchedAtRef = useRef<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef<number>(0);
+  const inFlightRef = useRef<boolean>(false);
 
   const fetchIssues = useCallback(async (forceRefresh = false) => {
     const now = Date.now();
-    if (
-      !forceRefresh &&
-      lastFetchedAtRef.current > 0 &&
-      now - lastFetchedAtRef.current < CACHE_TTL_MS
-    ) {
-      return;
+    // 非强制刷新时：若已有请求在飞行中，或在缓存有效期内，直接复用不重复发请求
+    if (!forceRefresh) {
+      if (inFlightRef.current) {
+        return;
+      }
+      if (
+        lastFetchedAtRef.current > 0 &&
+        now - lastFetchedAtRef.current < CACHE_TTL_MS
+      ) {
+        return;
+      }
     }
 
+    const reqSeq = ++requestSeqRef.current;
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
-    const timeoutId = window.setTimeout(
-      () => controller.abort(),
-      REQUEST_TIMEOUT_MS
-    );
+    inFlightRef.current = true;
+
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
 
     setLoading(true);
     setError(null);
 
     try {
-      const apiUrl = `https://api.github.com/repos/${FEEDBACK_REPO_CONFIG.owner}/${FEEDBACK_REPO_CONFIG.repo}/issues?state=all&per_page=30&sort=updated&direction=desc`;
-      const response = await fetch(apiUrl, {
-        headers: {
-          Accept: 'application/vnd.github+json',
-        },
-        signal: controller.signal,
-      });
+      const workerEndpoint = getConfiguredFeedbackEndpoint();
+      const githubApiUrl = `https://api.github.com/repos/${FEEDBACK_REPO_CONFIG.owner}/${FEEDBACK_REPO_CONFIG.repo}/issues?state=all&per_page=30&sort=updated&direction=desc`;
+
+      // 优先通过已配置的 Cloudflare Worker 代理拉取，提升国内直连稳定性；未配置或失败时平滑回退 GitHub 公开 API
+      let response: Response | null = null;
+      if (workerEndpoint) {
+        try {
+          const proxyResp = await fetch(workerEndpoint, {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+          });
+          if (proxyResp.ok) {
+            response = proxyResp;
+          }
+        } catch {
+          if (controller.signal.aborted) {
+            throw new DOMException('Aborted', 'AbortError');
+          }
+          // 代理临时不可用时尝试回退直连 GitHub API
+        }
+      }
+
+      if (!response) {
+        response = await fetch(githubApiUrl, {
+          headers: {
+            Accept: 'application/vnd.github+json',
+          },
+          signal: controller.signal,
+        });
+      }
+
+      // 若已有更新的请求接管，放弃过期的响应状态写入
+      if (reqSeq !== requestSeqRef.current) {
+        return;
+      }
 
       if (response.status === 403) {
         setError('当前网络访问 GitHub 公开接口频率受限，请稍后刷新或点击下方按钮直接前往 GitHub 查看。');
@@ -142,6 +182,10 @@ export function useFeedbackIssues() {
       }
 
       const payload: unknown = await response.json();
+      if (reqSeq !== requestSeqRef.current) {
+        return;
+      }
+
       if (!Array.isArray(payload)) {
         setError('返回的数据格式异常，请稍后重试。');
         setHasLoaded(true);
@@ -156,19 +200,31 @@ export function useFeedbackIssues() {
       lastFetchedAtRef.current = Date.now();
       setHasLoaded(true);
     } catch (err) {
+      // 被新请求替代或组件卸载主动中止时静默退出，不覆盖页面状态
+      if (reqSeq !== requestSeqRef.current) {
+        return;
+      }
       if (err instanceof DOMException && err.name === 'AbortError') {
-        setError('连接 GitHub 公开接口超时（国内网络偶发波动），可点击重试或直接前往 GitHub 查看。');
+        if (!timedOut) {
+          return;
+        }
+        setError('连接公开反馈接口超时（国内网络偶发波动），可点击重试或直接前往 GitHub 查看。');
       } else {
-        setError('当前网络暂时无法直连 GitHub 公开接口，可点击重试或直接打开 GitHub Issues 页面。');
+        setError('当前网络暂时无法直连公开反馈接口，可点击重试或直接打开 GitHub Issues 页面。');
       }
       setHasLoaded(true);
     } finally {
       window.clearTimeout(timeoutId);
-      setLoading(false);
+      if (reqSeq === requestSeqRef.current) {
+        inFlightRef.current = false;
+        setLoading(false);
+      }
     }
   }, []);
 
   const cancelPending = useCallback(() => {
+    requestSeqRef.current += 1;
+    inFlightRef.current = false;
     abortControllerRef.current?.abort();
   }, []);
 

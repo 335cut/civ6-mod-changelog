@@ -182,15 +182,23 @@ export function buildGitHubNewIssueUrl(draft: FeedbackDraft): string {
   return `${FEEDBACK_REPO_CONFIG.newIssueBaseUrl}?${params.toString()}`;
 }
 
+export interface DirectSubmitResult {
+  ok: boolean;
+  issueNumber?: number;
+  issueUrl?: string;
+  error?: string;
+}
+
 /**
- * 将反馈直接提交到预留的在线接口（当配置了 VITE_FEEDBACK_ENDPOINT 时启用）
+ * 将反馈直接提交到预留的在线接口（Cloudflare Worker / Formspree / 自建后端）
  */
 export async function submitFeedbackToEndpoint(
   endpoint: string,
-  draft: FeedbackDraft
-): Promise<{ ok: boolean; error?: string }> {
+  draft: FeedbackDraft,
+  honeypotValue = ''
+): Promise<DirectSubmitResult> {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 12000);
 
   try {
     const response = await fetch(endpoint, {
@@ -212,29 +220,54 @@ export async function submitFeedbackToEndpoint(
         details: draft.details.trim(),
         environment: draft.environment.trim(),
         author: draft.author.trim() || '匿名玩家',
-        markdownBody: buildFeedbackMarkdownBody(draft),
+        website: honeypotValue,
         submittedAt: new Date().toISOString(),
       }),
     });
 
+    let payload: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = await response.json();
+      if (parsed && typeof parsed === 'object') {
+        payload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // 兼容不返回 JSON 体的第三方表单服务
+    }
+
     if (!response.ok) {
+      const serverError =
+        typeof payload?.error === 'string' && payload.error.trim()
+          ? payload.error.trim()
+          : `在线提交失败（HTTP ${response.status}），可改用下方「一键复制发群」。`;
       return {
         ok: false,
-        error: `在线提交失败（HTTP ${response.status}），可改用下方「复制发群」或「前往 GitHub 提交」。`,
+        error: serverError,
       };
     }
 
-    return { ok: true };
+    const issueObj =
+      payload?.issue && typeof payload.issue === 'object'
+        ? (payload.issue as Record<string, unknown>)
+        : null;
+    const issueNumber =
+      typeof issueObj?.number === 'number' ? issueObj.number : undefined;
+    const issueUrl =
+      typeof issueObj?.htmlUrl === 'string' && isSafeExternalUrl(issueObj.htmlUrl)
+        ? issueObj.htmlUrl
+        : undefined;
+
+    return { ok: true, issueNumber, issueUrl };
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       return {
         ok: false,
-        error: '在线提交请求超时，可改用「一键复制发群」直接反馈。',
+        error: '在线提交请求超时，请稍后重试或点击「一键复制发群」。',
       };
     }
     return {
       ok: false,
-      error: '无法连接在线反馈接口，可改用「一键复制发群」或「前往 GitHub 提交」。',
+      error: '无法连接在线反馈服务，请稍后重试或点击「一键复制发群」。',
     };
   } finally {
     window.clearTimeout(timeoutId);
