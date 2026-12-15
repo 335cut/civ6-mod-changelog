@@ -4,11 +4,13 @@ import type { ThemeMode } from '../types/changelog';
 import {
   BookOpenIcon,
   DownloadIcon,
+  ExternalLinkIcon,
   LogOutIcon,
   MessageSquareIcon,
   MoonIcon,
   PlusIcon,
   ShieldIcon,
+  SteamIcon,
   SunIcon,
 } from './Icons';
 
@@ -79,6 +81,18 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className="header-actions">
+          <a
+            href={MOD_METADATA.workshopUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-steam"
+            title="前往 Steam 创意工坊订阅本整合包"
+          >
+            <SteamIcon size={15} />
+            <span className="hide-on-mobile">Steam 订阅</span>
+            <ExternalLinkIcon size={12} className="hide-on-mobile" />
+          </a>
+
           <button
             type="button"
             className="btn"

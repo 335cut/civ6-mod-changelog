@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { MOD_METADATA } from '../data/mod-metadata';
 import { copyTextToClipboard } from '../utils/export-formats';
-import { AlertCircleIcon, CheckIcon, CopyIcon } from './Icons';
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  SteamIcon,
+} from './Icons';
 
 interface ModOverviewBannerProps {
   releaseCount: number;
@@ -42,6 +48,17 @@ export const ModOverviewBanner: React.FC<ModOverviewBannerProps> = ({
           </div>
 
           <div className="overview-stats">
+            <a
+              href={MOD_METADATA.workshopUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="steam-overview-link"
+              title={`前往 Steam 创意工坊查看并订阅（ID: ${MOD_METADATA.workshopId}）`}
+            >
+              <SteamIcon size={14} />
+              <span>Steam 创意工坊</span>
+              <ExternalLinkIcon size={12} />
+            </a>
             <span className="stat-chip">
               记录版本 <strong>{releaseCount}</strong>
             </span>

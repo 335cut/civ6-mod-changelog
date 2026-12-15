@@ -266,3 +266,16 @@ export const SendIcon: React.FC<IconProps> = ({ size = 14, className }) => (
     <polygon points="22 2 15 22 11 13 2 9 22 2" />
   </svg>
 );
+
+export const SteamIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M12 2a10 10 0 0 0-9.96 9.1l5.35 2.21a2.84 2.84 0 0 1 1.61-.5c.09 0 .18.01.27.02l2.39-3.47v-.05a3.79 3.79 0 1 1 3.79 3.79h-.09l-3.42 2.44c0 .07.01.14.01.21a2.85 2.85 0 0 1-5.64.57L2.49 14.7A10 10 0 1 0 12 2Zm-3.68 14.95-1.22-.5a2.14 2.14 0 0 0 3.97-.32 2.13 2.13 0 0 0-1.15-2.78 2.1 2.1 0 0 0-.82-.17c-.27 0-.54.05-.79.16l1.26.52a1.57 1.57 0 1 1-1.25 2.89l.01.2Zm7.13-5.13a2.53 2.53 0 1 0-2.53-2.52 2.53 2.53 0 0 0 2.53 2.52Zm0-4.42a1.89 1.89 0 1 1-1.89 1.9 1.9 1.9 0 0 1 1.89-1.9Z" />
+  </svg>
+);

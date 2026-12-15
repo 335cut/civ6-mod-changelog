@@ -15,6 +15,8 @@ export const MOD_METADATA: ModMetadata = {
   name: 'New Team PVP Balanced CN（4合一整合包）',
   shortName: 'New Team PVP Balanced CN',
   guid: 'c9e4b71a-3d82-4f5c-a610-7b2e94d8f305',
+  workshopId: '3856508514',
+  workshopUrl: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3856508514',
   authors: 'New Team PVP Balanced CN 维护组（基于红魔族首席魔法师原作整合续更）',
   specialThanks:
     '红魔族首席魔法师 · BBG · BBS · 号码菌 · zpMod · 全体测试与反馈玩家',

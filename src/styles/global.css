@@ -350,6 +350,38 @@ button {
   background: var(--bg-hover);
 }
 
+.btn-steam {
+  text-decoration: none;
+  border-color: var(--type-changed-border);
+  background: var(--type-changed-bg);
+  color: var(--type-changed-text);
+}
+
+.btn-steam:hover {
+  filter: brightness(1.08);
+  border-color: var(--type-changed-text);
+}
+
+.steam-overview-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--type-changed-bg);
+  border: 1px solid var(--type-changed-border);
+  color: var(--type-changed-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: filter 0.14s ease, border-color 0.14s ease;
+}
+
+.steam-overview-link:hover {
+  filter: brightness(1.08);
+  border-color: var(--type-changed-text);
+}
+
 .notice-bar {
   margin-top: 18px;
   display: flex;

@@ -88,6 +88,8 @@ export interface ModMetadata {
   name: string;
   shortName: string;
   guid: string;
+  workshopId: string;
+  workshopUrl: string;
   authors: string;
   specialThanks: string;
   description: string;
