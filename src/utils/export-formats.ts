@@ -1,10 +1,33 @@
 import {
+  BOARD_CATEGORIES,
   CHANGE_TYPE_MAP,
   CHANGE_TYPES,
   MOD_METADATA,
   MODULE_META_MAP,
+  normalizeBoardCategory,
 } from '../data/mod-metadata';
-import type { ChangeItem, ExportFormat, ReleaseEntry } from '../types/changelog';
+import type {
+  ChangeItem,
+  CoreBoardCategory,
+  ExportFormat,
+  ReleaseEntry,
+} from '../types/changelog';
+
+/**
+ * 将单个版本的变更条目按四大核心游戏板块分组（文明与基础 / 秘密结社 / 行业垄断 / 竞技地图）
+ * NOTE: 避免按「新增/平衡/调整/修复」拆散同一文明或同一玩法板块，阅读更直观。
+ */
+export function groupChangesByBoard(
+  changes: readonly ChangeItem[]
+): Array<{ board: CoreBoardCategory; label: string; items: ChangeItem[] }> {
+  return BOARD_CATEGORIES.map((meta) => ({
+    board: meta.id,
+    label: meta.label,
+    items: changes.filter(
+      (item) => normalizeBoardCategory(item.module) === meta.id
+    ),
+  })).filter((group) => group.items.length > 0);
+}
 
 /**
  * 将单个版本的变更条目按语义类型分组（遵循 CHANGE_TYPES 固定展示顺序）

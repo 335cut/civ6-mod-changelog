@@ -47,14 +47,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 }) => {
   return (
     <header className="header-bar">
-      <div className="container header-inner">
+      <div className="container container-narrow header-inner">
         <div className="header-brand">
           <span className="brand-mark" aria-hidden="true">
             TP
           </span>
-          <span className="brand-title">{MOD_METADATA.name}</span>
-          <span className="brand-divider">/</span>
-          <span className="brand-subtitle">更新日志</span>
+          <span className="brand-title">{MOD_METADATA.shortName}</span>
           <span className="version-pill-nav">{latestVersion}</span>
           {isAdmin && (
             <span

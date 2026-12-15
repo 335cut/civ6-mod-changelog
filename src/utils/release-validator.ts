@@ -222,6 +222,7 @@ export function validateReleaseEntry(raw: unknown): ValidationResult<ReleaseEntr
     : 'all-in-one';
   const id = sanitizeText(record.id, 80) || createUniqueId('rel');
   const isPinned = Boolean(record.isPinned);
+  const isLegacyBaseline = Boolean(record.isLegacyBaseline);
 
   if (!Array.isArray(record.changes) || record.changes.length === 0) {
     return { ok: false, error: `版本「${version}」至少需要包含 1 条有效变更内容。` };
@@ -263,6 +264,7 @@ export function validateReleaseEntry(raw: unknown): ValidationResult<ReleaseEntr
       summary,
       module,
       ...(isPinned ? { isPinned: true } : {}),
+      ...(isLegacyBaseline ? { isLegacyBaseline: true } : {}),
       changes: validChanges,
       ...(validComparisons.length > 0 ? { comparisons: validComparisons } : {}),
     },

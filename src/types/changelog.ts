@@ -2,9 +2,16 @@
  * 更新日志站点的核心领域类型定义
  */
 
-/** 模组功能子模块分类 */
+/** 模组功能子模块分类（all-in-one 仅作历史数据兼容，界面统一归入四大核心板块） */
 export type ModuleCategory =
   | 'all-in-one'
+  | 'base'
+  | 'secret-societies'
+  | 'monopolies'
+  | 'map';
+
+/** 面向玩家展示的四大核心游戏板块 */
+export type CoreBoardCategory =
   | 'base'
   | 'secret-societies'
   | 'monopolies'
@@ -67,6 +74,8 @@ export interface ReleaseEntry {
   module: ModuleCategory;
   /** 是否在时间线中置顶突出展示 */
   isPinned?: boolean;
+  /** 是否属于原分包历史基线或归档记录（默认折叠收纳，搜索时自动展开） */
+  isLegacyBaseline?: boolean;
   /** 该版本包含的全部变更条目 */
   changes: ChangeItem[];
   /** 可选的领袖/文明前后对比图列表 */

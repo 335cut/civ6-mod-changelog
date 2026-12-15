@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { MODULE_META_MAP } from '../data/mod-metadata';
 import type { ChangeItem, ReleaseEntry } from '../types/changelog';
 import {
   copyTextToClipboard,
   formatReleaseToMarkdown,
   formatReleaseToSteamBBCode,
-  groupChangesByType,
+  groupChangesByBoard,
 } from '../utils/export-formats';
 import { HighlightText } from './HighlightText';
 import { CopyIcon, EditIcon, LinkIcon, PinIcon, TrashIcon } from './Icons';
@@ -26,7 +25,8 @@ interface ReleaseCardProps {
 
 /**
  * 单个版本发布卡片
- * 普通访客仅展示清爽只读视图与「复制链接」分享按钮；管理员模式下开放复制 BBCode/Markdown、置顶、编辑与删除。
+ * NOTE: 改为直接按「文明与基础 / 秘密结社 / 行业垄断 / 竞技地图」四大板块直观分组，
+ * 不再按新增/平衡/调整/修复强行拆散同一文明或同一玩法内容。
  */
 export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
   ({
@@ -43,12 +43,13 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
   }) => {
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-    const groupedChanges = useMemo(
-      () => groupChangesByType(displayedChanges),
+    const groupedByBoard = useMemo(
+      () => groupChangesByBoard(displayedChanges),
       [displayedChanges]
     );
 
-    const primaryModuleMeta = MODULE_META_MAP[release.module];
+    // 仅当卡片内包含多个板块时展示板块小标题；单一板块的老基线卡片直接干净列出条目
+    const showBoardHeadings = groupedByBoard.length > 1 || !release.isLegacyBaseline;
 
     const handleCopyPermalink = async () => {
       const url = `${window.location.origin}${window.location.pathname}#release-${release.id}`;
@@ -76,7 +77,9 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
       <article
         id={`release-${release.id}`}
         data-release-id={release.id}
-        className={`release-card ${release.isPinned ? 'is-pinned' : ''}`}
+        className={`release-card ${release.isPinned ? 'is-pinned' : ''} ${
+          release.isLegacyBaseline ? 'is-legacy-card' : ''
+        }`}
       >
         <div className="release-header">
           <div className="release-meta-row">
@@ -84,18 +87,9 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
               <HighlightText text={release.version} query={searchQuery} />
             </span>
 
-            {isLatest && <span className="badge badge-latest">最新</span>}
-
-            {release.isPinned && (
-              <span className="badge badge-pinned">
-                <PinIcon size={11} />
-                置顶
-              </span>
+            {isLatest && !release.isLegacyBaseline && (
+              <span className="badge badge-latest">最新更新</span>
             )}
-
-            <span className={`badge badge-mod-${release.module}`}>
-              {primaryModuleMeta.label}
-            </span>
 
             <time className="release-date" dateTime={release.date}>
               {release.date}
@@ -200,26 +194,22 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
 
         <hr className="release-divider" />
 
-        <div className="change-groups">
-          {groupedChanges.map((group) => (
-            <div key={group.type}>
-              <div className={`change-group-header type-${group.type}`}>
-                <span className={`type-dot dot-${group.type}`} />
-                <span>{group.label}</span>
-              </div>
+        <div className="board-sections-stack">
+          {groupedByBoard.map((group) => (
+            <div key={group.board} className="board-section-block">
+              {showBoardHeadings && (
+                <div className={`board-section-heading board-${group.board}`}>
+                  <span className={`board-accent-bar board-bar-${group.board}`} />
+                  <span>{group.label}</span>
+                  <span className="board-section-count">{group.items.length}</span>
+                </div>
+              )}
 
               <ul className="change-items-list">
                 {group.items.map((item) => (
                   <li key={item.id} className="change-item-row">
-                    <span className={`change-bullet dot-${item.type}`} />
+                    <span className={`change-bullet board-dot-${group.board}`} />
                     <div className="change-item-body">
-                      {item.module !== release.module && (
-                        <span
-                          className={`change-submod-chip badge-mod-${item.module}`}
-                        >
-                          {MODULE_META_MAP[item.module].shortLabel}
-                        </span>
-                      )}
                       {item.target && (
                         <span className="change-target-label">
                           <HighlightText text={item.target} query={searchQuery} />：
@@ -244,8 +234,7 @@ export const ReleaseCard: React.FC<ReleaseCardProps> = React.memo(
         {isPartiallyFiltered && (
           <div className="release-footer-hint">
             <span>
-              当前仅展示命中筛选条件的 {displayedChanges.length} /{' '}
-              {release.changes.length} 条记录
+              当前板块展示 {displayedChanges.length} / {release.changes.length} 条更新
             </span>
           </div>
         )}
