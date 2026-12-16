@@ -15,6 +15,67 @@ import { getConfiguredFeedbackEndpoint } from './feedback-format';
 
 const PASSCODE_SESSION_KEY = 'ntpvp-stats-passcode-v1';
 
+/** 文明 6 全部官方 DLC / 资料片 / 领袖包 / 情景 UUID 集合（统一过滤，仅保留社区模组） */
+const OFFICIAL_CIV6_MOD_IDS = new Set<string>([
+  '02a8bdde-67ea-4d38-9540-26e685e3156e', // Aztec
+  '05698e46-1032-43c7-a40c-fa3d02858d2a', // Vikings Scenario
+  '0c0c1169-cc34-44a6-9db9-52ca4499a2cf', // Scout Cat
+  '113d9459-0a3b-4fcb-a49c-483f40303575', // Teddy Roosevelt
+  '17462e0f-1ee1-4819-aaaa-052b5896b02a', // Tutorial
+  '19d1c7ec-54de-11ea-a2e3-2e728ce88125', // Tree Randomizer
+  '19ed1a36-d744-4a58-8f8b-0376c2ba86e5', // Barbarian Clans
+  '1b28771a-c749-434b-9053-d1380c553de9', // Rise and Fall
+  '1b394fe9-23dc-4868-8f0a-5220cb8fb427', // Ethiopia
+  '1f367231-a040-4793-bdbb-088816853683', // Indonesia & Khmer
+  '249d9276-0832-48e4-b370-14531fa4e33c', // Great Builders
+  '258ef3ca-890b-4863-8a52-982822eff7bd', // Rulers of England
+  '2f3a65c2-0883-4bf6-8c70-eda688c66f3c', // Alexander Scenario
+  '2f6e858a-28ef-46b3-beac-b985e52e9bc1', // Vikings Landmarks
+  '3809975f-263f-40a2-a747-8bfb171d821a', // Poland
+  '455b6e2d-821d-4d49-9fcd-fc950ac6a521', // Religious Combat Scenario
+  '4873eb62-8ccc-4574-b784-dda455e74e68', // Gathering Storm
+  '5b0445c9-1376-45ad-9b51-c96a83a8f17d', // War Machine Scenario
+  '5e991a08-08fd-4774-968b-a85377ecf60d', // Napoleon Scenario
+  '643ea320-8e1a-4cf1-a01c-00d88ddd131a', // Nubia
+  '648cd2a8-057a-4eb5-9e41-e1f7d86b5443', // Cold War Scenario
+  '7619f77b-baa7-4912-aa6e-45c124e6ecfd', // Nubia Scenario
+  '7a66db58-b354-4061-8c80-95b638dd6f6c', // Great Negotiators
+  '7d27831b-baa6-4a8b-a39c-94243bad3f47', // Rulers of China
+  '82ae6f24-930f-4640-833c-fcdfd4845757', // Rulers of the Sahara
+  '8424840c-92ef-4426-a9b4-b4e0cb818049', // Babylon
+  '8550ed6c-e370-426c-80cd-ab4b46b201dd', // Indonesia Khmer Scenario
+  '9de86512-de1a-400d-8c0a-ab46ebbf76b9', // Gran Colombia & Maya
+  '9ed63236-617c-45a6-bb70-8cb6b0be8ed2', // Julius Caesar
+  'a1100fc4-70f2-4129-ac27-2a65a685ed08', // Byzantium & Gaul
+  'a3f42cd4-6c3e-4f5a-bc81-be29e0c0b87c', // Kublai Khan & Vietnam
+  'a55fafb4-9070-4597-9453-b28a99910cda', // Pirates Scenario
+  'c1f775d8-59b5-401b-b86d-78faf3446ec7', // Black Death Scenario
+  'cd953ad5-2869-4654-91ec-e48d118ef3f3', // Poland Scenario
+  'ce5876cd-6900-46d1-9c9c-8dba1f28872e', // Catherine de Medici
+  'd70c8f1f-3954-460f-a9d9-09498bf773c9', // Australia Scenario
+  'e2749e9a-8056-45cd-901b-c368c8e83deb', // Macedonia & Persia
+  'e3f53c61-371c-440b-96ce-077d318b36c0', // Australia
+  'f264ee10-f21b-4a9a-bbcd-d534e9843e90', // Red Death Scenario
+  'f48213b4-56f5-45dd-92f7-ac78e49bda49', // Great Commanders
+  'f653805e-f7c8-44e1-8cbd-fb48d7aabcba', // Ancient Rivals Scenario
+  'ffdf4e79-dee2-47bb-919b-f5739106627a', // Portugal
+]);
+
+/**
+ * 过滤掉文明 6 官方资料片、DLC、领袖包及官方情景，仅保留社区模组
+ */
+export function filterCommunityMods(
+  mods: readonly MatchModItem[]
+): MatchModItem[] {
+  return mods.filter((mod) => {
+    const normalizedId = mod.id.trim().toLowerCase().replace(/[{}]/g, '');
+    if (normalizedId && OFFICIAL_CIV6_MOD_IDS.has(normalizedId)) {
+      return false;
+    }
+    return Boolean(mod.name.trim());
+  });
+}
+
 export function getStatsApiOrigin(): string | null {
   const endpoint = getConfiguredFeedbackEndpoint();
   if (!endpoint) {
@@ -142,10 +203,19 @@ export async function fetchMatchDetail(
   matchId: string,
   signal?: AbortSignal
 ): Promise<ApiResult<{ match: MatchDetailItem }>> {
-  return requestStatsJson<{ match: MatchDetailItem }>(
+  const res = await requestStatsJson<{ match: MatchDetailItem }>(
     `/api/stats/matches/${encodeURIComponent(matchId)}`,
     { signal }
   );
+  if (res.ok && res.data?.match) {
+    const communityMods = filterCommunityMods(res.data.match.mods);
+    res.data.match = {
+      ...res.data.match,
+      mods: communityMods,
+      modCount: communityMods.length,
+    };
+  }
+  return res;
 }
 
 export async function createStatsGroupApi(
@@ -309,9 +379,8 @@ export function parseModExportPayload(rawText: string): {
   });
 
   const rawMods = Array.isArray(raw.mods) ? raw.mods : [];
-  const mods: MatchModItem[] = rawMods
-    .slice(0, 80)
-    .map((m) => {
+  const mods: MatchModItem[] = filterCommunityMods(
+    rawMods.slice(0, 120).map((m) => {
       const obj = (m && typeof m === 'object' ? m : {}) as Record<
         string,
         unknown
@@ -322,7 +391,7 @@ export function parseModExportPayload(rawText: string): {
         version: String(obj.version ?? '').trim() || undefined,
       };
     })
-    .filter((m) => m.name);
+  );
 
   const turns = (Array.isArray(raw.turns) ? raw.turns : [])
     .slice(0, 160)

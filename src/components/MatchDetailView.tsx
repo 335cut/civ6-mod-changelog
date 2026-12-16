@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { MatchDetailItem } from '../types/match-stats';
 import { getSteamProfileUrl } from '../utils/blacklist-utils';
 import {
+  filterCommunityMods,
   formatMatchDateTime,
   VICTORY_TYPE_LABELS,
 } from '../utils/match-stats-api';
@@ -32,7 +33,8 @@ export const MatchDetailView: React.FC<MatchDetailViewProps> = ({
   onInspectPlayerInBlacklist,
   onDeleteMatch,
 }) => {
-  const [modsExpanded, setModsExpanded] = useState(match.mods.length <= 6);
+  const communityMods = filterCommunityMods(match.mods);
+  const [modsExpanded, setModsExpanded] = useState(communityMods.length <= 6);
 
   // 按队伍号分组展示双方阵容
   const teamsMap = new Map<number, typeof match.players>();
@@ -268,34 +270,34 @@ export const MatchDetailView: React.FC<MatchDetailViewProps> = ({
         </div>
       </div>
 
-      {/* 本局启用 Mod 清单 */}
+      {/* 本局启用社区 Mod 清单 */}
       <div className="bl-panel-card">
         <div className="bl-panel-head">
           <div>
             <h3 className="bl-panel-title">
-              本局启用 Mod 清单
-              <span className="cmp-count-badge">{match.mods.length}</span>
+              本局启用社区 Mod 清单
+              <span className="cmp-count-badge">{communityMods.length}</span>
             </h3>
             <p className="bl-panel-sub">
-              自动记录本局全部激活模组，便于回溯版本环境与核对是否误开冲突 Mod。
+              仅展示社区模组（已自动过滤文明 6 官方资料片与 DLC 包），便于回溯版本环境与排查冲突 Mod。
             </p>
           </div>
-          {match.mods.length > 6 && (
+          {communityMods.length > 6 && (
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => setModsExpanded((prev) => !prev)}
             >
-              {modsExpanded ? '收起列表' : `展开全部 ${match.mods.length} 个`}
+              {modsExpanded ? '收起列表' : `展开全部 ${communityMods.length} 个`}
             </button>
           )}
         </div>
 
-        {match.mods.length === 0 ? (
-          <p className="bl-clean-text">本场战报未附带 Mod 清单。</p>
+        {communityMods.length === 0 ? (
+          <p className="bl-clean-text">本场战报未检测到社区 Mod（均为官方内容）。</p>
         ) : (
           <div className="stats-mods-grid">
-            {(modsExpanded ? match.mods : match.mods.slice(0, 6)).map(
+            {(modsExpanded ? communityMods : communityMods.slice(0, 6)).map(
               (mod, idx) => (
                 <div key={`${mod.id}-${idx}`} className="stats-mod-chip">
                   <span className="stats-mod-name">{mod.name}</span>
