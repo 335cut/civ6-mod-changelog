@@ -279,3 +279,41 @@ export const SteamIcon: React.FC<IconProps> = ({ size = 15, className }) => (
     <path d="M12 2a10 10 0 0 0-9.96 9.1l5.35 2.21a2.84 2.84 0 0 1 1.61-.5c.09 0 .18.01.27.02l2.39-3.47v-.05a3.79 3.79 0 1 1 3.79 3.79h-.09l-3.42 2.44c0 .07.01.14.01.21a2.85 2.85 0 0 1-5.64.57L2.49 14.7A10 10 0 1 0 12 2Zm-3.68 14.95-1.22-.5a2.14 2.14 0 0 0 3.97-.32 2.13 2.13 0 0 0-1.15-2.78 2.1 2.1 0 0 0-.82-.17c-.27 0-.54.05-.79.16l1.26.52a1.57 1.57 0 1 1-1.25 2.89l.01.2Zm7.13-5.13a2.53 2.53 0 1 0-2.53-2.52 2.53 2.53 0 0 0 2.53 2.52Zm0-4.42a1.89 1.89 0 1 1-1.89 1.9 1.9 1.9 0 0 1 1.89-1.9Z" />
   </svg>
 );
+
+export const ShieldAlertIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <line x1="12" y1="8" x2="12" y2="12" />
+    <line x1="12" y1="16" x2="12.01" y2="16" />
+  </svg>
+);
+
+export const ShieldCheckIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+
+export const UsersIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </svg>
+);
+
+export const ArrowLeftIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...baseProps(size, className)}>
+    <line x1="19" y1="12" x2="5" y2="12" />
+    <polyline points="12 19 5 12 12 5" />
+  </svg>
+);
+
+export const FlagIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+    <line x1="4" y1="22" x2="4" y2="15" />
+  </svg>
+);

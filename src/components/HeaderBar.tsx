@@ -9,17 +9,23 @@ import {
   MessageSquareIcon,
   MoonIcon,
   PlusIcon,
+  ShieldAlertIcon,
   ShieldIcon,
   SteamIcon,
   SunIcon,
 } from './Icons';
 
+export type AppSection = 'changelog' | 'blacklist';
+
 interface HeaderBarProps {
   latestVersion: string;
+  activeSection: AppSection;
+  blacklistCount: number;
   theme: ThemeMode;
   isAdmin: boolean;
   isDevMode: boolean;
   hasLocalModifications: boolean;
+  onSelectSection: (section: AppSection) => void;
   onToggleTheme: () => void;
   onOpenNewRelease: () => void;
   onOpenImportExport: () => void;
@@ -30,14 +36,17 @@ interface HeaderBarProps {
 
 /**
  * 顶部粘性极简导航栏
- * NOTE: 普通访客仅展示浏览、隐藏机制速查与主题切换；全部发布与导入导出操作严格仅在管理员模式下渲染。
+ * NOTE: 普通访客仅展示浏览、黑名单查房、隐藏机制速查与主题切换；全部发布与导入导出操作严格仅在管理员模式下渲染。
  */
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   latestVersion,
+  activeSection,
+  blacklistCount,
   theme,
   isAdmin,
   isDevMode,
   hasLocalModifications,
+  onSelectSection,
   onToggleTheme,
   onOpenNewRelease,
   onOpenImportExport,
@@ -45,16 +54,27 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenFeedback,
   onLogoutAdmin,
 }) => {
+  const isBlacklistView = activeSection === 'blacklist';
+
   return (
     <header className="header-bar">
       <div className="container header-inner">
         <div className="header-brand">
-          <span className="brand-mark" aria-hidden="true">
-            TP
-          </span>
-          <span className="brand-title">{MOD_METADATA.name}</span>
+          <button
+            type="button"
+            className="header-brand-btn"
+            onClick={() => onSelectSection('changelog')}
+            title="返回更新日志首页"
+          >
+            <span className="brand-mark" aria-hidden="true">
+              TP
+            </span>
+            <span className="brand-title">{MOD_METADATA.name}</span>
+          </button>
           <span className="brand-divider">/</span>
-          <span className="brand-subtitle">更新日志</span>
+          <span className="brand-subtitle">
+            {isBlacklistView ? '黑名单查房' : '更新日志'}
+          </span>
           <span className="version-pill-nav">{latestVersion}</span>
           {isAdmin && (
             <span
@@ -72,7 +92,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           {isAdmin && hasLocalModifications && (
             <span
               className="dirty-dot-badge hide-on-mobile"
-              title="存在已保存在当前浏览器的本地编辑，可在「导入 / 导出」中导出同步到源码"
+              title="存在已保存在当前浏览器的本地编辑，请记得导出源码并提交仓库"
             >
               <span className="dirty-dot" />
               本地已修改
@@ -92,6 +112,21 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <span className="hide-on-mobile">Steam 订阅</span>
             <ExternalLinkIcon size={12} className="hide-on-mobile" />
           </a>
+
+          <button
+            type="button"
+            className={`btn btn-blacklist-nav${isBlacklistView ? ' is-active' : ''}`}
+            onClick={() =>
+              onSelectSection(isBlacklistView ? 'changelog' : 'blacklist')
+            }
+            title="打开联机黑名单与整房 SteamID 查房分析工作台"
+          >
+            <ShieldAlertIcon size={15} />
+            <span className="hide-on-mobile">黑名单查房</span>
+            {blacklistCount > 0 && (
+              <span className="nav-count-pill">{blacklistCount}</span>
+            )}
+          </button>
 
           <button
             type="button"
@@ -115,24 +150,28 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
           {isAdmin && (
             <>
-              <button
-                type="button"
-                className="btn"
-                onClick={onOpenImportExport}
-                title="导出 JSON、TS 源码、Markdown 或 Steam BBCode，或导入备份"
-              >
-                <DownloadIcon />
-                <span className="hide-on-mobile">导入 / 导出</span>
-              </button>
+              {!isBlacklistView && (
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={onOpenImportExport}
+                    title="导出 JSON、TS 源码、Markdown 或 Steam BBCode，或导入备份"
+                  >
+                    <DownloadIcon />
+                    <span className="hide-on-mobile">导入 / 导出</span>
+                  </button>
 
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={onOpenNewRelease}
-              >
-                <PlusIcon />
-                <span>发布新版本</span>
-              </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={onOpenNewRelease}
+                  >
+                    <PlusIcon />
+                    <span>发布新版本</span>
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
