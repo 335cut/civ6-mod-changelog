@@ -4,11 +4,15 @@ import {
   BLACKLIST_TAGS,
   DEMO_PREVIEW_BLACKLIST,
   DEMO_PREVIEW_ROOM_PLAYERS,
+  DEMO_PREVIEW_STEAM_PROFILES,
 } from '../data/blacklist';
+import { useSteamInspect } from '../hooks/useSteamInspect';
 import type {
   BlacklistEntry,
   BlacklistTagId,
   RoomCheckInputPlayer,
+  RoomNetworkMode,
+  SpoofRiskLevel,
 } from '../types/blacklist';
 import {
   buildShareRoomCheckUrl,
@@ -19,6 +23,7 @@ import {
   parseBulkInputText,
 } from '../utils/blacklist-utils';
 import { copyTextToClipboard } from '../utils/export-formats';
+import { isPlayingCiv6 } from '../utils/spoof-detector';
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
@@ -31,6 +36,7 @@ import {
   FlagIcon,
   LinkIcon,
   PlusIcon,
+  RefreshIcon,
   SearchIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
@@ -42,6 +48,7 @@ import {
 interface BlacklistSectionProps {
   entries: readonly BlacklistEntry[];
   roomPlayers: readonly RoomCheckInputPlayer[];
+  roomNetworkMode: RoomNetworkMode;
   roomCheckSource: 'url' | 'manual' | null;
   isAdmin: boolean;
   hasLocalModifications: boolean;
@@ -56,12 +63,31 @@ interface BlacklistSectionProps {
   onNotify: (message: string) => void;
 }
 
+function getSpoofBadgeMeta(risk: SpoofRiskLevel): {
+  label: string;
+  className: string;
+} | null {
+  switch (risk) {
+    case 'confirmed':
+      return { label: '实锤套皮/异常', className: 'is-high' };
+    case 'high':
+      return { label: '疑似套皮/异常', className: 'is-medium' };
+    case 'warn':
+      return { label: '建议核对', className: 'is-low' };
+    case 'verified':
+      return { label: 'Steam 身份吻合', className: 'is-clean' };
+    default:
+      return null;
+  }
+}
+
 /**
- * 联机黑名单与整房查房分析工作台（方案 A）
+ * 联机黑名单与 LAN 防套皮五重侦察工作台（完整版）
  */
 export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
   entries,
   roomPlayers,
+  roomNetworkMode,
   roomCheckSource,
   isAdmin,
   hasLocalModifications,
@@ -91,10 +117,40 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
   const activeCheckBlacklist = effectiveDemoMode
     ? DEMO_PREVIEW_BLACKLIST
     : entries;
+  const effectiveNetworkMode: RoomNetworkMode = effectiveDemoMode
+    ? 'lan'
+    : roomNetworkMode;
+
+  // 真实查房时自动向 Cloudflare Worker 发起 Steam 实时真身侦察
+  const {
+    profilesById: liveSteamProfiles,
+    loading: inspectLoading,
+    error: inspectError,
+    engineMode: inspectEngineMode,
+    steamIdCount,
+    refreshInspect,
+  } = useSteamInspect(roomPlayers, !effectiveDemoMode && roomPlayers.length > 0);
+
+  const activeSteamProfiles = effectiveDemoMode
+    ? DEMO_PREVIEW_STEAM_PROFILES
+    : liveSteamProfiles;
 
   const { results: checkResults, summary: checkSummary } = useMemo(
-    () => evaluateRoomCheck(activeCheckPlayers, activeCheckBlacklist),
-    [activeCheckBlacklist, activeCheckPlayers]
+    () =>
+      evaluateRoomCheck(
+        activeCheckPlayers,
+        activeCheckBlacklist,
+        activeSteamProfiles,
+        effectiveNetworkMode,
+        effectiveDemoMode
+      ),
+    [
+      activeCheckBlacklist,
+      activeCheckPlayers,
+      activeSteamProfiles,
+      effectiveDemoMode,
+      effectiveNetworkMode,
+    ]
   );
 
   // 名录统计
@@ -175,7 +231,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
     }
     setIsDemoPreview(false);
     onRunManualCheck(parsed);
-    onNotify(`已完成 ${parsed.length} 名玩家的黑名单核验`);
+    onNotify(`已启动 ${parsed.length} 名玩家的黑名单与防套皮侦察`);
   };
 
   const handleCopyText = async (text: string, key: string, message: string) => {
@@ -199,17 +255,30 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
     }
   };
 
+  const hasConfirmedSpoof = checkResults.some(
+    (item) => item.spoofRisk === 'confirmed'
+  );
   const reportToneClass =
-    checkSummary.highRisk > 0
+    checkSummary.highRisk > 0 || hasConfirmedSpoof
       ? 'is-high'
-      : checkSummary.mediumRisk > 0
+      : checkSummary.flagged > 0 || checkSummary.spoofAlertCount > 0
         ? 'is-medium'
         : checkSummary.lowRisk > 0
           ? 'is-low'
           : 'is-clean';
 
+  const reportHeadline =
+    checkSummary.highRisk > 0 || hasConfirmedSpoof
+      ? `整房高危预警：黑名单命中 ${checkSummary.flagged} 人 · 套皮/身份异常 ${checkSummary.spoofAlertCount} 人`
+      : checkSummary.flagged > 0 || checkSummary.spoofAlertCount > 0
+        ? `整房异常提醒：黑名单命中 ${checkSummary.flagged} 人 · 身份待核实 ${checkSummary.spoofAlertCount} 人`
+        : `整房体检通过：${checkSummary.total} 名玩家无黑名单记录且未见明显套皮异常`;
+
   return (
-    <section className="blacklist-workspace" aria-label="联机黑名单与查房分析">
+    <section
+      className="blacklist-workspace"
+      aria-label="联机黑名单与 LAN 防套皮侦察"
+    >
       {/* 顶部工作台概览条 */}
       <div className="bl-hero-card">
         <div className="bl-hero-top">
@@ -224,14 +293,13 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                 <span>返回更新日志</span>
               </button>
               <span className="bl-hero-kicker">
-                Mod 一键查房联动 · 官方核实黑名单
+                Mod 一键查房 · LAN 五重防套皮侦察
               </span>
             </div>
-            <h1 className="bl-hero-title">联机黑名单与整房体检</h1>
+            <h1 className="bl-hero-title">联机黑名单与防套皮照妖镜</h1>
             <p className="bl-hero-desc">
               支持通过 <strong>New Team PVP Balanced CN</strong>{' '}
-              准备房间或局内按钮一键解析全房真人 SteamID / Epic ID
-              并直达本页核验，识别开挂、跳车等不良记录。所有条目均由管理员人工核实后收录。
+              准备房间或局内按钮一键核验全房玩家，自动比对官方黑名单并针对<strong>局域网（LAN）套皮风险</strong>侦察同房撞号、无正版 ID、模拟器默认号以及 Steam 实时真身昵称/正在游玩的游戏状态。
             </p>
           </div>
 
@@ -291,13 +359,14 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
         </div>
       </div>
 
-      {/* 整房体检报告（URL 自动带入 / 手动核验 / 示例预览时置顶显示） */}
+      {/* 整房体检 + 防套皮侦察报告（URL 自动带入 / 手动核验 / 示例预览时置顶显示） */}
       {checkResults.length > 0 && (
         <div className={`bl-report-card ${reportToneClass}`}>
           {effectiveDemoMode && (
             <div className="bl-demo-banner">
               <span>
-                <SparklesIcon size={13} /> 当前为「示例查房预览」模拟数据，仅演示命中告警与清白放行效果，绝不写入正式黑名单库。
+                <SparklesIcon size={13} /> 当前为「局域网防套皮示例预览」模拟 5
+                人房，直观展示套皮大佬、同房撞号、无 ID 匿名者与正常群友的侦察效果（不写入正式黑名单）。
               </span>
               <button
                 type="button"
@@ -309,45 +378,102 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
             </div>
           )}
 
+          {/* 局域网专属防套皮与防嫁祸警示条 */}
+          {effectiveNetworkMode === 'lan' && (
+            <div className="bl-lan-warning-banner">
+              <AlertCircleIcon size={16} />
+              <div>
+                <strong>局域网（LAN）防套皮侦察已启用：</strong>
+                局域网模式不经 Steam 官方服务器验票，模拟器可伪造任意 17 位 ID。请重点核对下方每人的
+                <strong>「同房撞号 / Steam 实时昵称 / 当前游玩游戏 / 头像」</strong>
+                ，切勿仅凭局域网 ID 误伤正版群友。
+              </div>
+            </div>
+          )}
+
           <div className="bl-report-header">
             <div className="bl-report-status">
               <span className={`bl-report-icon ${reportToneClass}`}>
-                {checkSummary.flagged > 0 ? (
+                {checkSummary.flagged > 0 || checkSummary.spoofAlertCount > 0 ? (
                   <ShieldAlertIcon size={20} />
                 ) : (
                   <ShieldCheckIcon size={20} />
                 )}
               </span>
               <div>
-                <h2 className="bl-report-title">
-                  {checkSummary.highRisk > 0
-                    ? `整房体检高危预警：命中 ${checkSummary.flagged} 名黑名单玩家`
-                    : checkSummary.flagged > 0
-                      ? `整房体检提醒：命中 ${checkSummary.flagged} 名不良记录玩家`
-                      : `整房体检通过：${checkSummary.total} 名玩家均无不良记录`}
-                </h2>
+                <div className="bl-report-title-line">
+                  <h2 className="bl-report-title">{reportHeadline}</h2>
+                  {effectiveNetworkMode !== 'unknown' && (
+                    <span
+                      className={`bl-net-mode-badge is-${effectiveNetworkMode}`}
+                    >
+                      {effectiveNetworkMode === 'lan'
+                        ? '局域网 LAN'
+                        : effectiveNetworkMode === 'inet'
+                          ? '互联网联机'
+                          : '本地 / 单机'}
+                    </span>
+                  )}
+                </div>
                 <p className="bl-report-sub">
                   {effectiveDemoMode
-                    ? '数据来源：内置模拟演示房间'
+                    ? '数据来源：内置 LAN 五重侦察模拟房'
                     : roomCheckSource === 'url'
                       ? '数据来源：游戏内 Mod 一键解析跳转'
                       : '数据来源：手动粘贴查房核验'}
-                  {' · '}共核验 <strong>{checkSummary.total}</strong> 人（命中{' '}
-                  <strong>{checkSummary.flagged}</strong> 人，清白{' '}
-                  <strong>{checkSummary.clean}</strong> 人）
+                  {' · '}共 <strong>{checkSummary.total}</strong> 槽位（黑名单{' '}
+                  <strong>{checkSummary.flagged}</strong> · 套皮/异常{' '}
+                  <strong>{checkSummary.spoofAlertCount}</strong> · 身份吻合{' '}
+                  <strong>{checkSummary.verifiedCount}</strong>）
+                  {!effectiveDemoMode && inspectLoading && (
+                    <span className="bl-inspect-status-pill is-loading">
+                      {' '}
+                      · 正在向 Steam 实时侦察真身...
+                    </span>
+                  )}
+                  {!effectiveDemoMode &&
+                    !inspectLoading &&
+                    inspectEngineMode && (
+                      <span className="bl-inspect-status-pill is-ready">
+                        {' '}
+                        ·{' '}
+                        {inspectEngineMode === 'web-api'
+                          ? 'Steam 官方 API 已核验'
+                          : 'Steam 实时档案已核验'}
+                      </span>
+                    )}
                 </p>
               </div>
             </div>
 
             <div className="bl-report-actions">
+              {!effectiveDemoMode && steamIdCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={inspectLoading}
+                  onClick={refreshInspect}
+                  title="重新从 Steam 官方实时拉取全房头像、昵称与正在游玩的游戏"
+                >
+                  <RefreshIcon
+                    className={inspectLoading ? 'icon-spin' : undefined}
+                  />
+                  <span>{inspectLoading ? '侦察中...' : '重新侦察 Steam'}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() =>
                   void handleCopyText(
-                    formatRoomReportForChat(checkResults, checkSummary),
+                    formatRoomReportForChat(
+                      checkResults,
+                      checkSummary,
+                      effectiveNetworkMode
+                    ),
                     'report-chat',
-                    '已复制查房播报文本，可直接粘贴至房间聊天或群聊'
+                    '已复制查房与防套皮播报文本，可直接粘贴至房间聊天或群聊'
                   )
                 }
               >
@@ -363,7 +489,10 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                   className="btn btn-sm"
                   onClick={() =>
                     void handleCopyText(
-                      buildShareRoomCheckUrl(activeCheckPlayers),
+                      buildShareRoomCheckUrl(
+                        activeCheckPlayers,
+                        effectiveNetworkMode
+                      ),
                       'report-link',
                       '已复制本房查房直达链接'
                     )
@@ -390,64 +519,137 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
             </div>
           </div>
 
+          {/* Steam 实时侦察代理未就绪或波动提示（绝不误判为套皮） */}
+          {!effectiveDemoMode && inspectError && (
+            <div className="bl-inspect-notice">
+              <AlertCircleIcon size={14} />
+              <span>{inspectError}</span>
+            </div>
+          )}
+
           <ul className="bl-result-list">
             {checkResults.map((item) => {
               const entry = item.matchedEntry;
-              const profileUrl = getSteamProfileUrl(
-                item.networkId,
-                item.platform
-              );
-              const severityClass = item.highestSeverity
-                ? `is-${item.highestSeverity}`
-                : 'is-clean';
+              const live = item.steamProfile;
+              const profileUrl =
+                item.idStatus === 'valid'
+                  ? getSteamProfileUrl(item.networkId, item.platform)
+                  : null;
+
+              const spoofBadge = getSpoofBadgeMeta(item.spoofRisk);
+              const cardSeverityClass =
+                item.highestSeverity === 'high' ||
+                item.spoofRisk === 'confirmed'
+                  ? 'is-high'
+                  : item.highestSeverity === 'medium' ||
+                      item.spoofRisk === 'high'
+                    ? 'is-medium'
+                    : item.highestSeverity === 'low' ||
+                        item.spoofRisk === 'warn'
+                      ? 'is-low'
+                      : 'is-clean';
+
+              const liveCiv6 = live ? isPlayingCiv6(live) : false;
 
               return (
                 <li
-                  key={item.networkId}
-                  className={`bl-result-item ${severityClass}`}
+                  key={item.entryKey}
+                  className={`bl-result-item ${cardSeverityClass}`}
                 >
+                  {/* 左侧 Steam 实时头像或槽位标 */}
+                  <div className="bl-avatar-col">
+                    {live?.avatarUrl ? (
+                      <img
+                        src={live.avatarUrl}
+                        alt={live.personaName || item.networkId}
+                        className="bl-steam-avatar"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div
+                        className={`bl-avatar-placeholder ${cardSeverityClass}`}
+                        title={
+                          item.slotNumber
+                            ? `房间槽位 #${item.slotNumber}`
+                            : '玩家槽位'
+                        }
+                      >
+                        {item.slotNumber ? `#${item.slotNumber}` : 'ID'}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="bl-result-main">
                     <div className="bl-result-identity">
-                      <span className={`bl-status-pill ${severityClass}`}>
+                      {item.slotNumber !== undefined && (
+                        <span className="bl-slot-chip">#{item.slotNumber}</span>
+                      )}
+
+                      <span
+                        className={`bl-status-pill ${
+                          item.highestSeverity
+                            ? `is-${item.highestSeverity}`
+                            : 'is-clean'
+                        }`}
+                      >
                         {item.highestSeverity === 'high'
-                          ? '高危命中'
+                          ? '黑名单·高危'
                           : item.highestSeverity === 'medium'
-                            ? '不良记录'
+                            ? '黑名单·不良'
                             : item.highestSeverity === 'low'
-                              ? '观察提醒'
-                              : '清白通过'}
+                              ? '黑名单·观察'
+                              : '无黑历史'}
                       </span>
+
+                      {spoofBadge && (
+                        <span
+                          className={`bl-status-pill ${spoofBadge.className}`}
+                        >
+                          {spoofBadge.label}
+                        </span>
+                      )}
 
                       <span className="bl-player-name">
                         {item.lobbyName ||
+                          live?.personaName ||
                           entry?.aliases[0] ||
                           '未附房间昵称'}
                       </span>
 
-                      <span className="bl-platform-tag">
-                        {item.platform.toUpperCase()}
-                      </span>
-
-                      <code className="bl-id-code">{item.networkId}</code>
-
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm bl-mini-btn"
-                        title="复制该玩家 ID"
-                        onClick={() =>
-                          void handleCopyText(
-                            item.networkId,
-                            `id-${item.networkId}`,
-                            `已复制账号 ID：${item.networkId}`
-                          )
-                        }
-                      >
-                        {copiedId === `id-${item.networkId}` ? (
-                          <CheckIcon size={13} />
-                        ) : (
-                          <CopyIcon size={13} />
-                        )}
-                      </button>
+                      {item.idStatus === 'valid' ? (
+                        <>
+                          <span className="bl-platform-tag">
+                            {item.platform.toUpperCase()}
+                          </span>
+                          <code className="bl-id-code">{item.networkId}</code>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm bl-mini-btn"
+                            title="复制该玩家 ID"
+                            onClick={() =>
+                              void handleCopyText(
+                                item.networkId,
+                                `id-${item.entryKey}`,
+                                `已复制账号 ID：${item.networkId}`
+                              )
+                            }
+                          >
+                            {copiedId === `id-${item.entryKey}` ? (
+                              <CheckIcon size={13} />
+                            ) : (
+                              <CopyIcon size={13} />
+                            )}
+                          </button>
+                        </>
+                      ) : item.idStatus === 'missing' ? (
+                        <span className="bl-id-missing-pill">
+                          无正版网络 ID
+                        </span>
+                      ) : (
+                        <span className="bl-id-missing-pill">
+                          畸形 ID：{item.rawId ?? '未知'}
+                        </span>
+                      )}
 
                       {profileUrl && (
                         <a
@@ -462,6 +664,58 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                       )}
                     </div>
 
+                    {/* Steam 官方实时真身对照条 */}
+                    {live && live.exists === true && (
+                      <div className="bl-steam-live-bar">
+                        <span className="bl-live-field">
+                          Steam 实时名：<strong>{live.personaName || '未知'}</strong>
+                        </span>
+                        <span
+                          className={`bl-live-state ${
+                            live.onlineState === 'in-game'
+                              ? liveCiv6
+                                ? 'is-civ6'
+                                : 'is-other-game'
+                              : live.onlineState === 'online'
+                                ? 'is-online'
+                                : 'is-offline'
+                          }`}
+                        >
+                          <span className="bl-live-dot" />
+                          {live.onlineState === 'in-game'
+                            ? `正在游玩：${live.inGameName || live.stateMessage || '游戏中'}`
+                            : live.onlineState === 'online'
+                              ? 'Steam 在线'
+                              : 'Steam 离线 / 隐身'}
+                        </span>
+                        {live.memberSince && (
+                          <span className="bl-live-meta">
+                            注册：{live.memberSince}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 五重防套皮侦察依据胶囊 */}
+                    {item.spoofFindings.length > 0 && (
+                      <div className="bl-findings-list">
+                        {item.spoofFindings.map((finding) => (
+                          <div
+                            key={`${item.entryKey}-${finding.code}`}
+                            className={`bl-finding-row is-${finding.level}`}
+                          >
+                            <span className="bl-finding-badge">
+                              {finding.label}
+                            </span>
+                            <span className="bl-finding-detail">
+                              {finding.detail}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* 黑名单记录详情 */}
                     {entry ? (
                       <div className="bl-result-detail">
                         <div className="bl-tag-list">
@@ -499,13 +753,15 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                         )}
                       </div>
                     ) : (
-                      <p className="bl-clean-text">
-                        暂未在官方黑名单库中检索到该账号的不良记录。
-                      </p>
+                      item.spoofFindings.length === 0 && (
+                        <p className="bl-clean-text">
+                          暂未在官方黑名单库中检索到该账号的不良记录。
+                        </p>
+                      )
                     )}
                   </div>
 
-                  {!effectiveDemoMode && (
+                  {!effectiveDemoMode && item.idStatus === 'valid' && (
                     <div className="bl-result-side-actions">
                       {isAdmin ? (
                         entry ? (
@@ -524,7 +780,8 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                             onClick={() =>
                               onOpenNewEntry({
                                 networkId: item.networkId,
-                                nickname: item.lobbyName,
+                                nickname:
+                                  live?.personaName || item.lobbyName,
                               })
                             }
                           >
@@ -539,7 +796,10 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                           onClick={() =>
                             onOpenReport({
                               networkId: item.networkId,
-                              nickname: item.lobbyName || entry?.aliases[0],
+                              nickname:
+                                item.lobbyName ||
+                                live?.personaName ||
+                                entry?.aliases[0],
                             })
                           }
                         >
@@ -562,11 +822,11 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
           <div>
             <h2 className="bl-panel-title">
               <UsersIcon size={16} />
-              <span>手动查房 / 批量 SteamID 核验</span>
+              <span>手动查房 / 批量 SteamID 核验与防套皮侦察</span>
             </h2>
             <p className="bl-panel-sub">
-              支持直接粘贴单个或批量 17 位 SteamID64、Steam
-              个人主页链接、32 位 Epic ID，或工具箱复制的整房列表（自动提取并去重）。
+              支持直接粘贴单个或批量 17 位 SteamID64、Steam 个人主页链接、32 位 Epic ID 或{' '}
+              <code>ID|房间昵称</code> 列表，系统将自动核验黑名单并反查 Steam 实时真身。
             </p>
           </div>
           <button
@@ -578,7 +838,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
             }}
           >
             <SparklesIcon />
-            <span>体验示例查房效果</span>
+            <span>体验 LAN 防套皮演示</span>
           </button>
         </div>
 
@@ -587,7 +847,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
             className="form-textarea form-input-mono"
             rows={3}
             placeholder={
-              '粘贴示例：\n76561198000000001\nhttps://steamcommunity.com/profiles/76561198000000002\n76561198000000003|某位玩家'
+              '粘贴示例：\n76561198000000001|房间显示昵称\nhttps://steamcommunity.com/profiles/76561198000000002'
             }
             value={bulkInput}
             onChange={(e) => {
@@ -606,7 +866,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
           <div className="bl-check-form-footer">
             <span className="bl-mod-tip">
               游戏内联动：在<strong>联机准备房间右侧海报</strong>或
-              <strong>局内左上角 TP 按钮弹窗</strong>点击「一键查房」，即可免粘贴直接核验全房真人。
+              <strong>局内左上角 TP 按钮弹窗</strong>点击「一键查房」，即可自动携带联机模式（LAN/互联网）与全房槽位直达本页侦察。
             </span>
             <div className="bl-check-form-btns">
               {bulkInput && (
@@ -623,7 +883,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
               )}
               <button type="submit" className="btn btn-primary btn-sm">
                 <SearchIcon size={14} />
-                <span>立即核验</span>
+                <span>立即核验侦察</span>
               </button>
             </div>
           </div>
@@ -640,7 +900,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
               <span className="cmp-count-badge">{filteredEntries.length}</span>
             </h2>
             <p className="bl-panel-sub">
-              以永久 SteamID64 / Epic ID 为唯一核验依据，防止对方改名逃避记录。
+              以永久 SteamID64 / Epic ID 为核验依据，并严格经过人工证据核实，谨防局域网套皮误伤。
             </p>
           </div>
         </div>
@@ -697,7 +957,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
             <ShieldCheckIcon size={28} />
             <h3>当前官方黑名单暂未收录违规账号</h3>
             <p>
-              为确保名单公信力、避免误伤，所有黑名单记录均需核实证据后由管理员收录。遇到开挂、恶意跳车或挂机送城玩家，欢迎点击下方按钮提报审核。
+              为防止局域网套皮嫁祸与误伤，所有黑名单记录均需核实证据后由管理员收录。遇到开挂、恶意跳车或挂机送城玩家，欢迎点击下方按钮提报审核。
             </p>
             <div className="bl-empty-actions">
               <button
@@ -717,7 +977,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                 }}
               >
                 <SparklesIcon />
-                <span>查看示例查房效果</span>
+                <span>体验 LAN 防套皮演示</span>
               </button>
               {isAdmin && (
                 <button

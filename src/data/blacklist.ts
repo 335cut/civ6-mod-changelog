@@ -3,6 +3,7 @@ import type {
   BlacklistTagId,
   BlacklistTagMeta,
   RoomCheckInputPlayer,
+  SteamLiveProfile,
 } from '../types/blacklist';
 
 /**
@@ -65,23 +66,23 @@ export const BLACKLIST_TAG_MAP: Record<BlacklistTagId, BlacklistTagMeta> =
 
 /**
  * 官方已审核生效的黑名单基线（方案 A：静态仓库数据，全球 CDN 秒开）
- * NOTE: 管理员在网页「黑名单查房」面板中维护后，点击「导出 / 导入源码」一键覆盖本文件并提交 GitHub 即可全网生效。
+ * NOTE: 管理员在网页「黑名单查房」面板中维护后，点击「导出 / 同步源码」一键覆盖本文件并提交 GitHub 即可全网生效。
  */
 export const INITIAL_BLACKLIST: BlacklistEntry[] = [];
 
 /**
  * 演示预览用模拟数据（仅当用户手动点击「体验示例查房效果」时在内存中短暂展示，绝不混入正式名单）
- * NOTE: 使用明显不可用于真实 Steam 账号的占位测试编号，仅用于直观演示命中告警与清白放行的视觉效果。
+ * NOTE: 完整模拟一次 LAN 局域网 5 人房：包含黑名单+套皮大佬、同房撞号、无正版 ID 匿名者与身份吻合群友。
  */
 export const DEMO_PREVIEW_BLACKLIST: BlacklistEntry[] = [
   {
     id: 'demo-entry-1',
     networkId: '76561198000000001',
     platform: 'steam',
-    aliases: ['示例高危账号A', 'DemoCheater'],
+    aliases: ['示例惯犯A', 'DemoCheater'],
     tags: ['cheating', 'leaver'],
     incidentsCount: 2,
-    reason: '【演示数据】对局异常数据与强退示例，仅用于预览高危命中展示效果。',
+    reason: '【演示数据】对局异常数据与强退示例，用于预览黑名单命中与套皮侦察叠加预警。',
     evidenceNote: '演示占位记录，非真实玩家',
     createdAt: '2026-12-15',
     updatedAt: '2026-12-16',
@@ -93,7 +94,7 @@ export const DEMO_PREVIEW_BLACKLIST: BlacklistEntry[] = [
     aliases: ['示例跳车账号B'],
     tags: ['leaver'],
     incidentsCount: 3,
-    reason: '【演示数据】前 30 回合连续无故跳车示例，仅用于预览中危提醒效果。',
+    reason: '【演示数据】前 30 回合连续无故跳车示例，且模拟同房撞号实锤场景。',
     evidenceNote: '演示占位记录，非真实玩家',
     createdAt: '2026-12-12',
     updatedAt: '2026-12-16',
@@ -102,23 +103,97 @@ export const DEMO_PREVIEW_BLACKLIST: BlacklistEntry[] = [
 
 export const DEMO_PREVIEW_ROOM_PLAYERS: RoomCheckInputPlayer[] = [
   {
+    entryKey: 'demo-slot-1',
     networkId: '76561198000000001',
-    lobbyName: '示例房客_红标',
+    slotNumber: 1,
+    lobbyName: '套皮装萌新_甲',
     platform: 'steam',
+    idStatus: 'valid',
   },
   {
+    entryKey: 'demo-slot-2',
     networkId: '76561198000000002',
-    lobbyName: '示例房客_橙标',
+    slotNumber: 2,
+    lobbyName: '撞号房客_一号',
     platform: 'steam',
+    idStatus: 'valid',
   },
   {
+    entryKey: 'demo-slot-3',
+    networkId: '76561198000000002',
+    slotNumber: 3,
+    lobbyName: '撞号房客_二号',
+    platform: 'steam',
+    idStatus: 'valid',
+  },
+  {
+    entryKey: 'demo-slot-4',
+    networkId: '',
+    slotNumber: 4,
+    lobbyName: '局域网无ID路人',
+    platform: 'unknown',
+    idStatus: 'missing',
+  },
+  {
+    entryKey: 'demo-slot-5',
     networkId: '76561198000000003',
-    lobbyName: '正常群友_甲',
+    slotNumber: 5,
+    lobbyName: '正常群友_老王',
     platform: 'steam',
-  },
-  {
-    networkId: '76561198000000004',
-    lobbyName: '正常群友_乙',
-    platform: 'steam',
+    idStatus: 'valid',
   },
 ];
+
+export const DEMO_PREVIEW_STEAM_PROFILES: Record<string, SteamLiveProfile> = {
+  '76561198000000001': {
+    steamId64: '76561198000000001',
+    exists: true,
+    personaName: 'RealVeteran_CS2',
+    onlineState: 'in-game',
+    stateMessage: '正在游玩：Counter-Strike 2',
+    inGameName: 'Counter-Strike 2',
+    inGameAppId: '730',
+    privacyState: 'public',
+    avatarUrl: null,
+    memberSince: '2018-06-12',
+    vacBanned: false,
+    gameBansCount: 0,
+    tradeBanState: null,
+    isLimitedAccount: false,
+    fetchError: null,
+  },
+  '76561198000000002': {
+    steamId64: '76561198000000002',
+    exists: true,
+    personaName: '撞号房客_一号',
+    onlineState: 'offline',
+    stateMessage: '离线或隐身',
+    inGameName: null,
+    inGameAppId: null,
+    privacyState: 'friendsonly',
+    avatarUrl: null,
+    memberSince: '2026-12-08',
+    vacBanned: false,
+    gameBansCount: 0,
+    tradeBanState: null,
+    isLimitedAccount: true,
+    fetchError: null,
+  },
+  '76561198000000003': {
+    steamId64: '76561198000000003',
+    exists: true,
+    personaName: '正常群友_老王',
+    onlineState: 'in-game',
+    stateMessage: "正在游玩：Sid Meier's Civilization VI",
+    inGameName: "Sid Meier's Civilization VI",
+    inGameAppId: '289070',
+    privacyState: 'public',
+    avatarUrl: null,
+    memberSince: '2019-03-20',
+    vacBanned: false,
+    gameBansCount: 0,
+    tradeBanState: null,
+    isLimitedAccount: false,
+    fetchError: null,
+  },
+};

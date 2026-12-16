@@ -11,7 +11,11 @@ import { useBlacklistStore } from './hooks/useBlacklistStore';
 import { useReleaseFilter } from './hooks/useReleaseFilter';
 import { useReleaseStore } from './hooks/useReleaseStore';
 import { useTheme } from './hooks/useTheme';
-import type { BlacklistEntry, RoomCheckInputPlayer } from './types/blacklist';
+import type {
+  BlacklistEntry,
+  RoomCheckInputPlayer,
+  RoomNetworkMode,
+} from './types/blacklist';
 import type { ReleaseEntry } from './types/changelog';
 import { parseRoomCheckFromUrl } from './utils/blacklist-utils';
 
@@ -55,11 +59,13 @@ function syncSectionQueryParam(section: AppSection, clearCheckParams = false) {
       if (clearCheckParams) {
         url.searchParams.delete('p');
         url.searchParams.delete('check');
+        url.searchParams.delete('net');
       }
     } else {
       url.searchParams.delete('tab');
       url.searchParams.delete('p');
       url.searchParams.delete('check');
+      url.searchParams.delete('net');
     }
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
     window.history.replaceState(null, '', nextUrl);
@@ -116,6 +122,9 @@ export function App() {
   const [roomCheckPlayers, setRoomCheckPlayers] = useState<
     RoomCheckInputPlayer[]
   >(() => initialBlacklistRoute.players);
+  const [roomNetworkMode, setRoomNetworkMode] = useState<RoomNetworkMode>(
+    () => initialBlacklistRoute.networkMode
+  );
   const [roomCheckSource, setRoomCheckSource] = useState<
     'url' | 'manual' | null
   >(() => (initialBlacklistRoute.players.length > 0 ? 'url' : null));
@@ -230,11 +239,13 @@ export function App() {
 
   const handleRunManualCheck = useCallback((players: RoomCheckInputPlayer[]) => {
     setRoomCheckPlayers(players);
+    setRoomNetworkMode('unknown');
     setRoomCheckSource('manual');
   }, []);
 
   const handleClearRoomCheck = useCallback(() => {
     setRoomCheckPlayers([]);
+    setRoomNetworkMode('unknown');
     setRoomCheckSource(null);
     syncSectionQueryParam('blacklist', true);
   }, []);
@@ -477,6 +488,7 @@ export function App() {
             <BlacklistSection
               entries={blacklistEntries}
               roomPlayers={roomCheckPlayers}
+              roomNetworkMode={roomNetworkMode}
               roomCheckSource={roomCheckSource}
               isAdmin={isAdmin}
               hasLocalModifications={hasBlacklistModifications}

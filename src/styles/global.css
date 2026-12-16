@@ -3062,6 +3062,264 @@ button {
   background: var(--type-fixed-bg);
 }
 
+/* LAN 防套皮侦察照妖镜增强样式 */
+.bl-lan-warning-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 0.82rem;
+  line-height: 1.58;
+}
+
+.bl-lan-warning-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.bl-report-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bl-net-mode-badge {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.bl-net-mode-badge.is-lan {
+  background: var(--type-balanced-bg);
+  border-color: var(--type-balanced-border);
+  color: var(--type-balanced-fg);
+}
+
+.bl-net-mode-badge.is-inet {
+  background: var(--type-added-bg);
+  border-color: var(--type-added-border);
+  color: var(--type-added-fg);
+}
+
+.bl-inspect-status-pill {
+  font-weight: 600;
+}
+
+.bl-inspect-status-pill.is-loading {
+  color: var(--accent-text);
+}
+
+.bl-inspect-status-pill.is-ready {
+  color: var(--type-added-fg);
+}
+
+.bl-inspect-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  font-size: 0.79rem;
+  line-height: 1.5;
+}
+
+.bl-inspect-notice svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.bl-avatar-col {
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.bl-steam-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  object-fit: cover;
+  display: block;
+}
+
+.bl-avatar-placeholder {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bl-avatar-placeholder.is-high {
+  background: var(--type-fixed-bg);
+  border-color: var(--type-fixed-border);
+  color: var(--type-fixed-fg);
+}
+
+.bl-avatar-placeholder.is-medium {
+  background: var(--type-balanced-bg);
+  border-color: var(--type-balanced-border);
+  color: var(--type-balanced-fg);
+}
+
+.bl-avatar-placeholder.is-clean {
+  background: var(--type-added-bg);
+  border-color: var(--type-added-border);
+  color: var(--type-added-fg);
+}
+
+.bl-slot-chip {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.bl-id-missing-pill {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--type-balanced-bg);
+  border: 1px solid var(--type-balanced-border);
+  color: var(--type-balanced-fg);
+}
+
+.bl-steam-live-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.bl-live-field strong {
+  color: var(--text-primary);
+}
+
+.bl-live-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.bl-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bl-live-state.is-civ6 {
+  color: var(--type-added-fg);
+}
+
+.bl-live-state.is-other-game {
+  color: var(--type-fixed-fg);
+}
+
+.bl-live-state.is-online {
+  color: var(--type-changed-fg);
+}
+
+.bl-live-state.is-offline {
+  color: var(--text-muted);
+}
+
+.bl-live-meta {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-faint);
+}
+
+.bl-findings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bl-finding-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  border: 1px solid transparent;
+}
+
+.bl-finding-row.is-critical {
+  background: var(--type-fixed-bg);
+  border-color: var(--type-fixed-border);
+  color: var(--type-fixed-fg);
+}
+
+.bl-finding-row.is-warning {
+  background: var(--type-balanced-bg);
+  border-color: var(--type-balanced-border);
+  color: var(--type-balanced-fg);
+}
+
+.bl-finding-row.is-info {
+  background: var(--bg-subtle);
+  border-color: var(--border-default);
+  color: var(--text-secondary);
+}
+
+.bl-finding-row.is-ok {
+  background: var(--type-added-bg);
+  border-color: var(--type-added-border);
+  color: var(--type-added-fg);
+}
+
+.bl-finding-badge {
+  font-weight: 700;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.bl-finding-detail {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.bl-finding-row.is-critical .bl-finding-detail,
+.bl-finding-row.is-warning .bl-finding-detail {
+  color: var(--text-primary);
+}
+
 /* ==================== Toast 提示 ==================== */
 
 .toast-container {
