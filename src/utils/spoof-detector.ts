@@ -277,10 +277,10 @@ export function evaluateSpoofRiskForPlayer(params: {
       code: 'nickname-mismatch',
       level: 'warning',
       label: '房间名与 Steam 实时名不符',
-      detail: `房间内显示「${player.lobbyName}」，但 Steam 官方实时昵称为「${liveProfile.personaName}」${
+      detail: `房间内显示「${player.lobbyName}」，Steam 官方实时昵称为「${liveProfile.personaName}」${
         networkMode === 'lan'
-          ? '（局域网模式下极可能为套皮他人 ID）'
-          : '（请确认对方是否刚改名或套皮）'
+          ? '（可能是对方在游戏设置「本地网络玩家名称」中改了名，也可能是 LAN 套皮；建议点击右侧「发起 OpenID 自证」1 秒核实）'
+          : '（可能是刚改名或自定义本地名，建议通过右侧「发起 OpenID 自证」确认）'
       }。`,
     });
   }
@@ -340,7 +340,7 @@ export function evaluateSpoofRiskForPlayer(params: {
       level: 'info',
       label: 'Steam 离线或隐身',
       detail:
-        '该账号 Steam 状态显示离线（可能是本人开启隐身，也可能是 LAN 套皮了不在线的他人的 ID，建议核对头像/语音）。',
+        '该账号 Steam 状态显示离线（可能是本人开隐身，也可能是 LAN 套皮了不在线的他人 ID；点击右侧「发起 OpenID 自证」无需取消隐身即可 1 秒验明真身）。',
     });
   }
 

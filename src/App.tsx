@@ -18,6 +18,10 @@ import type {
 } from './types/blacklist';
 import type { ReleaseEntry } from './types/changelog';
 import { parseRoomCheckFromUrl } from './utils/blacklist-utils';
+import {
+  parseOpenIdRouteFromUrl,
+  type OpenIdChallengeInvite,
+} from './utils/steam-openid';
 
 // NOTE: 弹窗、抽屉与黑名单工作台采用懒加载，减小更新日志首屏 JS 体积；管理员相关弹窗普通用户全程不会加载
 const ReleaseEditorModal = lazy(
@@ -60,12 +64,22 @@ function syncSectionQueryParam(section: AppSection, clearCheckParams = false) {
         url.searchParams.delete('p');
         url.searchParams.delete('check');
         url.searchParams.delete('net');
+        url.searchParams.delete('verify_id');
+        url.searchParams.delete('ch');
+        url.searchParams.delete('vname');
+        url.searchParams.delete('proof');
+        url.searchParams.delete('openid_err');
       }
     } else {
       url.searchParams.delete('tab');
       url.searchParams.delete('p');
       url.searchParams.delete('check');
       url.searchParams.delete('net');
+      url.searchParams.delete('verify_id');
+      url.searchParams.delete('ch');
+      url.searchParams.delete('vname');
+      url.searchParams.delete('proof');
+      url.searchParams.delete('openid_err');
     }
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
     window.history.replaceState(null, '', nextUrl);
@@ -115,9 +129,18 @@ export function App() {
       ),
     []
   );
+  const initialOpenIdRoute = useMemo(
+    () =>
+      parseOpenIdRouteFromUrl(
+        typeof window !== 'undefined' ? window.location.search : ''
+      ),
+    []
+  );
 
   const [activeSection, setActiveSection] = useState<AppSection>(() =>
-    initialBlacklistRoute.isBlacklistRoute ? 'blacklist' : 'changelog'
+    initialBlacklistRoute.isBlacklistRoute || initialOpenIdRoute.hasOpenIdParams
+      ? 'blacklist'
+      : 'changelog'
   );
   const [roomCheckPlayers, setRoomCheckPlayers] = useState<
     RoomCheckInputPlayer[]
@@ -128,6 +151,14 @@ export function App() {
   const [roomCheckSource, setRoomCheckSource] = useState<
     'url' | 'manual' | null
   >(() => (initialBlacklistRoute.players.length > 0 ? 'url' : null));
+  const [openIdInvite, setOpenIdInvite] =
+    useState<OpenIdChallengeInvite | null>(() => initialOpenIdRoute.invite);
+  const [openIdProof, setOpenIdProof] = useState<string | null>(
+    () => initialOpenIdRoute.proof
+  );
+  const [openIdError, setOpenIdError] = useState<string | null>(
+    () => initialOpenIdRoute.errorMessage
+  );
 
   const {
     searchQuery,
@@ -248,6 +279,23 @@ export function App() {
     setRoomNetworkMode('unknown');
     setRoomCheckSource(null);
     syncSectionQueryParam('blacklist', true);
+  }, []);
+
+  const handleClearOpenIdState = useCallback(() => {
+    setOpenIdInvite(null);
+    setOpenIdProof(null);
+    setOpenIdError(null);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('verify_id');
+      url.searchParams.delete('ch');
+      url.searchParams.delete('vname');
+      url.searchParams.delete('proof');
+      url.searchParams.delete('openid_err');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // 忽略异常
+    }
   }, []);
 
   const handleSelectRelease = useCallback((releaseId: string) => {
@@ -490,10 +538,14 @@ export function App() {
               roomPlayers={roomCheckPlayers}
               roomNetworkMode={roomNetworkMode}
               roomCheckSource={roomCheckSource}
+              openIdInvite={openIdInvite}
+              openIdProof={openIdProof}
+              openIdError={openIdError}
               isAdmin={isAdmin}
               hasLocalModifications={hasBlacklistModifications}
               onRunManualCheck={handleRunManualCheck}
               onClearRoomCheck={handleClearRoomCheck}
+              onClearOpenIdState={handleClearOpenIdState}
               onBackToChangelog={() => handleSelectSection('changelog')}
               onOpenReport={(prefill) =>
                 setBlacklistReportState({

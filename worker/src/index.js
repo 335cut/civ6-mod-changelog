@@ -2,18 +2,20 @@
  * New Team PVP Balanced CN 更新日志 & 黑名单查房站 · Cloudflare Worker 中转与侦察服务
  *
  * 职责：
- * 1. GET  / 或 /api/feedback         —— 代理拉取仓库公开 GitHub Issues（提升国内访问速度）
- * 2. POST / 或 /api/feedback         —— 接收网页免登录反馈与黑名单提报，校验防刷后写入 GitHub Issues
- * 3. GET  /api/steam-inspect?ids=... —— 实时侦察 Steam 账号真身（防 LAN 局域网模拟器套皮）
- *    - 若配置了 STEAM_API_KEY (Secret)：走 Steam 官方 Web API 单次批量查全房（零限流、最完整）
- *    - 若未配置 STEAM_API_KEY：自动回退 Steam 公开资料 XML 模式（免 Key 开箱即用 + 边缘缓存）
+ * 1. GET  / 或 /api/feedback              —— 代理拉取仓库公开 GitHub Issues（提升国内访问速度）
+ * 2. POST / 或 /api/feedback              —— 接收网页免登录反馈与黑名单提报，校验防刷后写入 GitHub Issues
+ * 3. GET  /api/steam-inspect?ids=...      —— 实时侦察 Steam 账号真身（防 LAN 局域网模拟器套皮）
+ * 4. GET  /api/steam-openid/start         —— 发起 Valve 官方 Steam OpenID 2.0 身份自证跳转
+ * 5. GET  /api/steam-openid/callback      —— 接收 Valve 回调，服务端回源 check_authentication 验签并签发防伪回执
+ * 6. GET  /api/steam-openid/verify-proof  —— 服务端校验房主/群友收到的自证防伪凭证真伪与时效
  *
  * 环境变量（Cloudflare Worker -> Settings -> Variables and Secrets）：
- * - GITHUB_TOKEN (Secret):     仅授权单仓库 Issues (Read and write) 权限的 Fine-Grained PAT
- * - STEAM_API_KEY (Secret, 可选): Steam 官方 Web API Key，配置后可批量零限流侦察全房 Steam 真身
- * - GITHUB_OWNER (Text):       仓库所有者，默认 335cut
- * - GITHUB_REPO  (Text):       仓库名，默认 civ6-mod-changelog
- * - ALLOWED_ORIGINS (Text):    允许的来源白名单（英文逗号分隔）
+ * - GITHUB_TOKEN (Secret):          仅授权单仓库 Issues (Read and write) 权限的 Fine-Grained PAT
+ * - STEAM_API_KEY (Secret, 推荐):    Steam 官方 Web API Key，配置后可批量零限流侦察全房 Steam 真身
+ * - OPENID_SIGNING_SECRET (可选):    自定义防伪签名密钥（不填时自动从已有服务端 Secret 派生 SHA-256，零额外配置）
+ * - GITHUB_OWNER (Text):            仓库所有者，默认 335cut
+ * - GITHUB_REPO  (Text):            仓库名，默认 civ6-mod-changelog
+ * - ALLOWED_ORIGINS (Text):         允许的来源白名单（英文逗号分隔）
  */
 
 const KIND_META = {
@@ -44,26 +46,36 @@ const MODULE_LABELS = {
 };
 
 const STEAM_ID64_REGEX = /^\d{17}$/;
+const STEAM_OPENID_CLAIMED_REGEX =
+  /^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})\/?$/i;
+const STEAM_OPENID_ENDPOINT = 'https://steamcommunity.com/openid/login';
 const MAX_INSPECT_IDS = 16;
+const OPENID_STATE_TTL_MS = 10 * 60 * 1000; // 登录挑战有效期 10 分钟
+const OPENID_PROOF_TTL_MS = 30 * 60 * 1000; // 防伪自证凭证有效期 30 分钟
 
 // 轻量边缘节点内存频控
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const FEEDBACK_MAX_REQUESTS = 3;
 const INSPECT_MAX_REQUESTS = 15;
+const OPENID_MAX_REQUESTS = 20;
 const ipFeedbackHistory = new Map();
 const ipInspectHistory = new Map();
+const ipOpenIdHistory = new Map();
 
 /**
- * 校验请求来源是否在允许的 CORS 白名单中
+ * 校验给定 origin 字符串是否在白名单中（用于 CORS 与 OpenID 回跳防开放重定向）
  */
-function resolveAllowedOrigin(request, env) {
-  const origin = request.headers.get('Origin') || '';
-  if (!origin) {
+function isOriginAllowed(rawOrigin, env) {
+  if (!rawOrigin || typeof rawOrigin !== 'string') {
+    return null;
+  }
+  const trimmed = rawOrigin.trim().replace(/\/+$/, '');
+  if (!trimmed) {
     return null;
   }
 
-  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
-    return origin;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed)) {
+    return trimmed;
   }
 
   const configured = (
@@ -71,13 +83,33 @@ function resolveAllowedOrigin(request, env) {
     'https://maoka.top,https://www.maoka.top,https://335cut.github.io'
   )
     .split(',')
-    .map((item) => item.trim().toLowerCase())
+    .map((item) => item.trim().replace(/\/+$/, '').toLowerCase())
     .filter(Boolean);
 
-  if (configured.includes(origin.toLowerCase())) {
-    return origin;
+  if (configured.includes(trimmed.toLowerCase())) {
+    return trimmed;
   }
   return null;
+}
+
+/**
+ * 校验请求来源是否在允许的 CORS 白名单中
+ */
+function resolveAllowedOrigin(request, env) {
+  return isOriginAllowed(request.headers.get('Origin') || '', env);
+}
+
+/**
+ * 获取默认主站地址（用于异常回跳兜底）
+ */
+function getDefaultFrontendOrigin(env) {
+  const configured = (
+    env.ALLOWED_ORIGINS || 'https://maoka.top'
+  )
+    .split(',')
+    .map((item) => item.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  return configured[0] || 'https://maoka.top';
 }
 
 /**
@@ -135,9 +167,145 @@ function isRateLimited(historyMap, clientIp, maxRequests) {
   return false;
 }
 
+/* ==================== UTF-8 Base64URL 与 HMAC-SHA256 签名工具 ==================== */
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(input) {
+  if (typeof input !== 'string' || !/^[A-Za-z0-9_-]+$/.test(input)) {
+    return null;
+  }
+  const padLen = (4 - (input.length % 4)) % 4;
+  const base64 = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
+  try {
+    const binary = atob(base64);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      out[i] = binary.charCodeAt(i);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function encodeJsonBase64Url(obj) {
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(obj));
+  return bytesToBase64Url(jsonBytes);
+}
+
+function decodeJsonBase64Url(encoded) {
+  const bytes = base64UrlToBytes(encoded);
+  if (!bytes) {
+    return null;
+  }
+  try {
+    const text = new TextDecoder().decode(bytes);
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * 校验 Steam 头像链接白名单，防止返回不可信外部资源
+ * 常量时间字符串比对，防时序侧信道泄露签名
  */
+function constantTimeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * 从环境变量安全派生 HMAC-SHA256 签名密钥（零额外配置，绝不暴露原始 Secret）
+ */
+async function importOpenIdHmacKey(env) {
+  const rawMaterial =
+    (typeof env.OPENID_SIGNING_SECRET === 'string' &&
+      env.OPENID_SIGNING_SECRET.trim()) ||
+    [
+      typeof env.STEAM_API_KEY === 'string' ? env.STEAM_API_KEY.trim() : '',
+      typeof env.GITHUB_TOKEN === 'string' ? env.GITHUB_TOKEN.trim() : '',
+    ]
+      .filter(Boolean)
+      .join('::');
+
+  if (!rawMaterial) {
+    return null;
+  }
+
+  const derivedBytes = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`ntpvp-steam-openid-hmac-v1::${rawMaterial}`)
+  );
+
+  return crypto.subtle.importKey(
+    'raw',
+    derivedBytes,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+}
+
+async function signStructuredToken(payloadObj, hmacKey) {
+  const payloadB64 = encodeJsonBase64Url(payloadObj);
+  const sigBuffer = await crypto.subtle.sign(
+    'HMAC',
+    hmacKey,
+    new TextEncoder().encode(payloadB64)
+  );
+  const sigB64 = bytesToBase64Url(new Uint8Array(sigBuffer));
+  return `${payloadB64}.${sigB64}`;
+}
+
+async function verifyStructuredToken(token, hmacKey) {
+  if (typeof token !== 'string' || token.length > 4096) {
+    return { ok: false, reason: 'FORMAT_INVALID' };
+  }
+  const parts = token.split('.');
+  if (parts.length !== 2) {
+    return { ok: false, reason: 'FORMAT_INVALID' };
+  }
+  const [payloadB64, providedSig] = parts;
+  if (!payloadB64 || !providedSig) {
+    return { ok: false, reason: 'FORMAT_INVALID' };
+  }
+
+  const expectedSigBuffer = await crypto.subtle.sign(
+    'HMAC',
+    hmacKey,
+    new TextEncoder().encode(payloadB64)
+  );
+  const expectedSig = bytesToBase64Url(new Uint8Array(expectedSigBuffer));
+  if (!constantTimeEqual(providedSig, expectedSig)) {
+    return { ok: false, reason: 'SIGNATURE_INVALID' };
+  }
+
+  const payload = decodeJsonBase64Url(payloadB64);
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, reason: 'PAYLOAD_INVALID' };
+  }
+
+  return { ok: true, payload };
+}
+
+/* ==================== Steam 公开资料与 Web API 侦察 ==================== */
+
 function sanitizeAvatarUrl(rawUrl) {
   if (typeof rawUrl !== 'string') {
     return null;
@@ -154,9 +322,6 @@ function sanitizeAvatarUrl(rawUrl) {
   return null;
 }
 
-/**
- * 解码常见 XML / HTML 实体并剥离内嵌标签
- */
 function decodeXmlText(raw) {
   if (!raw) {
     return '';
@@ -173,9 +338,6 @@ function decodeXmlText(raw) {
     .trim();
 }
 
-/**
- * 从 XML 文本中安全提取指定标签内容
- */
 function extractXmlTag(xml, tagName) {
   const regex = new RegExp(
     `<${tagName}[^>]*>([\\s\\S]*?)<\\/${tagName}>`,
@@ -185,11 +347,12 @@ function extractXmlTag(xml, tagName) {
   return match ? decodeXmlText(match[1].trim()) : '';
 }
 
-/**
- * 将 Unix 秒时间戳格式化为 YYYY-MM-DD
- */
 function formatUnixDate(unixSeconds) {
-  if (typeof unixSeconds !== 'number' || !Number.isFinite(unixSeconds) || unixSeconds <= 0) {
+  if (
+    typeof unixSeconds !== 'number' ||
+    !Number.isFinite(unixSeconds) ||
+    unixSeconds <= 0
+  ) {
     return null;
   }
   const date = new Date(unixSeconds * 1000);
@@ -202,9 +365,6 @@ function formatUnixDate(unixSeconds) {
   return `${y}-${m}-${d}`;
 }
 
-/**
- * 带超时控制的 fetch 辅助函数
- */
 async function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -215,9 +375,6 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
-/**
- * 引擎 A：使用 Steam 官方 Web API 批量查询全房玩家（配置 STEAM_API_KEY 后启用）
- */
 async function inspectViaSteamWebApi(steamIds, apiKey) {
   const joinedIds = steamIds.join(',');
   const summaryUrl = `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${encodeURIComponent(
@@ -296,9 +453,7 @@ async function inspectViaSteamWebApi(steamIds, apiKey) {
 
     const ban = bansMap.get(id);
     const inGameAppId =
-      typeof p.gameid === 'string' && /^\d+$/.test(p.gameid)
-        ? p.gameid
-        : null;
+      typeof p.gameid === 'string' && /^\d+$/.test(p.gameid) ? p.gameid : null;
     const inGameName =
       typeof p.gameextrainfo === 'string' && p.gameextrainfo.trim()
         ? sanitizeText(p.gameextrainfo, 80)
@@ -316,7 +471,11 @@ async function inspectViaSteamWebApi(steamIds, apiKey) {
 
     const visibility = p.communityvisibilitystate;
     const privacyState =
-      visibility === 3 ? 'public' : visibility === 1 ? 'private' : 'friendsonly';
+      visibility === 3
+        ? 'public'
+        : visibility === 1
+          ? 'private'
+          : 'friendsonly';
 
     const economyBan =
       typeof ban?.EconomyBan === 'string' &&
@@ -347,9 +506,6 @@ async function inspectViaSteamWebApi(steamIds, apiKey) {
   return profiles;
 }
 
-/**
- * 引擎 B：免 Key 解析单个 Steam 公开资料 XML（带 Cloudflare 边缘缓存与优雅限流降级）
- */
 async function inspectSingleViaPublicXml(steamId) {
   const xmlUrl = `https://steamcommunity.com/profiles/${steamId}/?xml=1`;
   const cache = typeof caches !== 'undefined' ? caches.default : null;
@@ -395,7 +551,8 @@ async function inspectSingleViaPublicXml(steamId) {
         gameBansCount: 0,
         tradeBanState: null,
         isLimitedAccount: false,
-        fetchError: 'Steam 公开接口临时限流（HTTP 429），可稍后重试或在 Worker 配置免费 STEAM_API_KEY 彻底免限流。',
+        fetchError:
+          'Steam 公开接口临时限流（HTTP 429），可稍后重试或在 Worker 配置免费 STEAM_API_KEY 彻底免限流。',
       };
     }
 
@@ -488,7 +645,9 @@ async function inspectSingleViaPublicXml(steamId) {
         : 'unknown';
     const stateMessage = sanitizeText(extractXmlTag(xml, 'stateMessage'), 100);
 
-    const inGameBlockMatch = xml.match(/<inGameInfo>([\s\S]*?)<\/inGameInfo>/i);
+    const inGameBlockMatch = xml.match(
+      /<inGameInfo>([\s\S]*?)<\/inGameInfo>/i
+    );
     let inGameName = null;
     let inGameAppId = null;
     if (inGameBlockMatch) {
@@ -584,9 +743,6 @@ async function inspectSingleViaPublicXml(steamId) {
   }
 }
 
-/**
- * 限制并发批次执行公开 XML 查询，避免瞬时高并发触发 Steam 429
- */
 async function inspectViaPublicXmlBatch(steamIds) {
   const profiles = {};
   const batchSize = 3;
@@ -603,8 +759,336 @@ async function inspectViaPublicXmlBatch(steamIds) {
 }
 
 /**
- * 处理 GET /api/steam-inspect：实时侦察全房 Steam 账号真身（防 LAN 套皮）
+ * 辅助：拉取单个 Steam 账号基础显示信息（用于丰富 OpenID 自证凭证卡片，失败不阻断流程）
  */
+async function fetchSingleSteamBrief(steamId, env) {
+  try {
+    if (
+      typeof env.STEAM_API_KEY === 'string' &&
+      env.STEAM_API_KEY.trim().length > 0
+    ) {
+      const map = await inspectViaSteamWebApi(
+        [steamId],
+        env.STEAM_API_KEY.trim()
+      );
+      const p = map[steamId];
+      if (p && p.exists) {
+        return {
+          personaName: p.personaName || '',
+          avatarUrl: p.avatarUrl || null,
+        };
+      }
+    } else {
+      const p = await inspectSingleViaPublicXml(steamId);
+      if (p && p.exists) {
+        return {
+          personaName: p.personaName || '',
+          avatarUrl: p.avatarUrl || null,
+        };
+      }
+    }
+  } catch {
+    // 忽略附加信息拉取失败
+  }
+  return { personaName: '', avatarUrl: null };
+}
+
+/* ==================== Steam OpenID 2.0 官方身份自证路由 ==================== */
+
+function redirectWithOpenIdError(returnOrigin, errorCode) {
+  const target = `${returnOrigin}/?tab=blacklist&openid_err=${encodeURIComponent(
+    errorCode
+  )}`;
+  return Response.redirect(target, 302);
+}
+
+/**
+ * GET /api/steam-openid/start：签发防篡改 state 并 302 跳转至 Valve 官方 OpenID 登录页
+ */
+async function handleSteamOpenIdStart(request, env, url) {
+  const clientIp =
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For') ||
+    'unknown';
+  if (isRateLimited(ipOpenIdHistory, clientIp, OPENID_MAX_REQUESTS)) {
+    return new Response('请求过于频繁，请 1 分钟后再试。', {
+      status: 429,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
+
+  const requestedOrigin = url.searchParams.get('return_origin') || '';
+  const safeReturnOrigin =
+    isOriginAllowed(requestedOrigin, env) || getDefaultFrontendOrigin(env);
+
+  const hmacKey = await importOpenIdHmacKey(env);
+  if (!hmacKey) {
+    return redirectWithOpenIdError(safeReturnOrigin, 'server_secret_missing');
+  }
+
+  const rawExpected = (url.searchParams.get('expected') || '').trim();
+  const expectedSteamId = STEAM_ID64_REGEX.test(rawExpected) ? rawExpected : '';
+  const challenge = sanitizeText(url.searchParams.get('challenge') || '', 24)
+    .replace(/[^A-Za-z0-9_-]/g, '');
+  const lobbyName = sanitizeText(url.searchParams.get('name') || '', 36);
+
+  const now = Date.now();
+  const stateToken = await signStructuredToken(
+    {
+      v: 1,
+      expId: expectedSteamId,
+      ch: challenge,
+      ln: lobbyName,
+      ret: safeReturnOrigin,
+      iat: now,
+      exp: now + OPENID_STATE_TTL_MS,
+    },
+    hmacKey
+  );
+
+  const workerOrigin = url.origin;
+  const callbackUrl = `${workerOrigin}/api/steam-openid/callback?state=${encodeURIComponent(
+    stateToken
+  )}`;
+
+  const steamParams = new URLSearchParams({
+    'openid.ns': 'http://specs.openid.net/auth/2.0',
+    'openid.mode': 'checkid_setup',
+    'openid.return_to': callbackUrl,
+    'openid.realm': `${workerOrigin}/`,
+    'openid.identity': 'http://specs.openid.net/auth/2.0/identifier_select',
+    'openid.claimed_id': 'http://specs.openid.net/auth/2.0/identifier_select',
+  });
+
+  return Response.redirect(
+    `${STEAM_OPENID_ENDPOINT}?${steamParams.toString()}`,
+    302
+  );
+}
+
+/**
+ * GET /api/steam-openid/callback：回源 Valve 官方 check_authentication 验签并签发 30 分钟防伪凭证
+ */
+async function handleSteamOpenIdCallback(request, env, url) {
+  const defaultOrigin = getDefaultFrontendOrigin(env);
+  const hmacKey = await importOpenIdHmacKey(env);
+  if (!hmacKey) {
+    return redirectWithOpenIdError(defaultOrigin, 'server_secret_missing');
+  }
+
+  const stateParam = url.searchParams.get('state') || '';
+  const stateCheck = await verifyStructuredToken(stateParam, hmacKey);
+  if (!stateCheck.ok) {
+    return redirectWithOpenIdError(defaultOrigin, 'state_invalid');
+  }
+
+  const statePayload = stateCheck.payload;
+  const safeReturnOrigin =
+    isOriginAllowed(statePayload.ret, env) || defaultOrigin;
+
+  if (typeof statePayload.exp !== 'number' || Date.now() > statePayload.exp) {
+    return redirectWithOpenIdError(safeReturnOrigin, 'state_expired');
+  }
+
+  const openIdMode = url.searchParams.get('openid.mode') || '';
+  if (openIdMode === 'cancel') {
+    return redirectWithOpenIdError(safeReturnOrigin, 'cancelled');
+  }
+  if (openIdMode !== 'id_res') {
+    return redirectWithOpenIdError(safeReturnOrigin, 'invalid_mode');
+  }
+
+  // 校验 return_to 确实指向当前 Worker 回调地址，防跨站回调复用
+  const returnedTo = url.searchParams.get('openid.return_to') || '';
+  if (!returnedTo.startsWith(`${url.origin}/api/steam-openid/callback`)) {
+    return redirectWithOpenIdError(safeReturnOrigin, 'return_to_mismatch');
+  }
+
+  const claimedId = url.searchParams.get('openid.claimed_id') || '';
+  const idMatch = claimedId.match(STEAM_OPENID_CLAIMED_REGEX);
+  if (!idMatch) {
+    return redirectWithOpenIdError(safeReturnOrigin, 'invalid_claimed_id');
+  }
+  const verifiedSteamId = idMatch[1];
+
+  // 严格向 Valve 官方发起 check_authentication 回源验签（绝不信任客户端透传参数）
+  const verifyForm = new URLSearchParams();
+  for (const [key, value] of url.searchParams.entries()) {
+    if (key.startsWith('openid.')) {
+      verifyForm.set(key, value);
+    }
+  }
+  verifyForm.set('openid.mode', 'check_authentication');
+
+  let steamValid = false;
+  try {
+    const steamResp = await fetchWithTimeout(
+      STEAM_OPENID_ENDPOINT,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'text/plain',
+        },
+        body: verifyForm.toString(),
+      },
+      7500
+    );
+
+    if (steamResp.ok) {
+      const text = await steamResp.text();
+      steamValid = /is_valid\s*:\s*true/i.test(text);
+    }
+  } catch {
+    return redirectWithOpenIdError(safeReturnOrigin, 'steam_verify_timeout');
+  }
+
+  if (!steamValid) {
+    return redirectWithOpenIdError(safeReturnOrigin, 'steam_verify_failed');
+  }
+
+  const expectedSteamId =
+    typeof statePayload.expId === 'string' &&
+    STEAM_ID64_REGEX.test(statePayload.expId)
+      ? statePayload.expId
+      : '';
+  const challenge =
+    typeof statePayload.ch === 'string' ? sanitizeText(statePayload.ch, 24) : '';
+  const lobbyName =
+    typeof statePayload.ln === 'string' ? sanitizeText(statePayload.ln, 36) : '';
+  const matched = expectedSteamId ? verifiedSteamId === expectedSteamId : true;
+
+  const brief = await fetchSingleSteamBrief(verifiedSteamId, env);
+
+  const issuedAt = Date.now();
+  const expiresAt = issuedAt + OPENID_PROOF_TTL_MS;
+  const proofToken = await signStructuredToken(
+    {
+      v: 1,
+      sid: verifiedSteamId,
+      expId: expectedSteamId,
+      ch: challenge,
+      ln: lobbyName,
+      m: matched ? 1 : 0,
+      pn: brief.personaName,
+      av: brief.avatarUrl || '',
+      iat: issuedAt,
+      exp: expiresAt,
+    },
+    hmacKey
+  );
+
+  const redirectTarget = `${safeReturnOrigin}/?tab=blacklist&proof=${encodeURIComponent(
+    proofToken
+  )}`;
+  return Response.redirect(redirectTarget, 302);
+}
+
+/**
+ * GET /api/steam-openid/verify-proof：供房主与玩家验证自证防伪凭证签名是否有效
+ */
+async function handleVerifyOpenIdProof(request, env, allowedOrigin, url) {
+  const proof = (url.searchParams.get('proof') || '').trim();
+  if (!proof) {
+    return jsonResponse(
+      { ok: false, error: '缺少待核验的防伪自证凭证（proof）。' },
+      400,
+      allowedOrigin
+    );
+  }
+
+  const hmacKey = await importOpenIdHmacKey(env);
+  if (!hmacKey) {
+    return jsonResponse(
+      { ok: false, error: '服务端未配置签名密钥。' },
+      500,
+      allowedOrigin
+    );
+  }
+
+  const verified = await verifyStructuredToken(proof, hmacKey);
+  if (!verified.ok) {
+    return jsonResponse(
+      {
+        ok: true,
+        valid: false,
+        expired: false,
+        reason: verified.reason,
+        error: '该防伪凭证签名无效或已被人为篡改，请勿采信！',
+      },
+      200,
+      allowedOrigin,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  const p = verified.payload;
+  const steamId = typeof p.sid === 'string' && STEAM_ID64_REGEX.test(p.sid) ? p.sid : '';
+  if (!steamId) {
+    return jsonResponse(
+      {
+        ok: true,
+        valid: false,
+        expired: false,
+        reason: 'PAYLOAD_INVALID',
+        error: '凭证内 SteamID 字段无效。',
+      },
+      200,
+      allowedOrigin,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  const issuedAt = typeof p.iat === 'number' ? p.iat : 0;
+  const expiresAt = typeof p.exp === 'number' ? p.exp : 0;
+  const expired = expiresAt <= 0 || Date.now() > expiresAt;
+  const expectedSteamId =
+    typeof p.expId === 'string' && STEAM_ID64_REGEX.test(p.expId) ? p.expId : '';
+  const matched = expectedSteamId ? steamId === expectedSteamId : Boolean(p.m);
+
+  const data = {
+    verifiedSteamId: steamId,
+    expectedSteamId: expectedSteamId || null,
+    challenge: typeof p.ch === 'string' && p.ch ? p.ch : null,
+    lobbyName: typeof p.ln === 'string' && p.ln ? p.ln : null,
+    matched,
+    steamPersonaName: typeof p.pn === 'string' ? p.pn : '',
+    steamAvatarUrl: sanitizeAvatarUrl(typeof p.av === 'string' ? p.av : null),
+    issuedAt: issuedAt ? new Date(issuedAt).toISOString() : '',
+    expiresAt: expiresAt ? new Date(expiresAt).toISOString() : '',
+  };
+
+  if (expired) {
+    return jsonResponse(
+      {
+        ok: true,
+        valid: false,
+        expired: true,
+        reason: 'EXPIRED',
+        error: '该自证凭证已超过 30 分钟有效期，请重新发起一次实时自证。',
+        data,
+      },
+      200,
+      allowedOrigin,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      valid: true,
+      expired: false,
+      data,
+    },
+    200,
+    allowedOrigin,
+    { 'Cache-Control': 'no-store' }
+  );
+}
+
+/* ==================== Steam 实时侦察与反馈原有路由 ==================== */
+
 async function handleSteamInspect(request, env, allowedOrigin, url) {
   const clientIp =
     request.headers.get('CF-Connecting-IP') ||
@@ -645,7 +1129,8 @@ async function handleSteamInspect(request, env, allowedOrigin, url) {
   }
 
   const hasApiKey =
-    typeof env.STEAM_API_KEY === 'string' && env.STEAM_API_KEY.trim().length > 0;
+    typeof env.STEAM_API_KEY === 'string' &&
+    env.STEAM_API_KEY.trim().length > 0;
 
   try {
     let profiles;
@@ -673,7 +1158,6 @@ async function handleSteamInspect(request, env, allowedOrigin, url) {
       { 'Cache-Control': 'public, max-age=45' }
     );
   } catch (err) {
-    // 若配置了 Web API Key 但临时故障，自动回退公开 XML 兜底
     if (hasApiKey) {
       try {
         const fallbackProfiles = await inspectViaPublicXmlBatch(steamIds);
@@ -707,9 +1191,6 @@ async function handleSteamInspect(request, env, allowedOrigin, url) {
   }
 }
 
-/**
- * 构造服务端可信的 GitHub Issue Markdown 正文（不信任客户端传入的现成 Markdown）
- */
 function buildTrustedIssueBody({
   kindLabel,
   moduleLabel,
@@ -735,9 +1216,6 @@ function buildTrustedIssueBody({
   return lines.join('\n');
 }
 
-/**
- * 处理 GET：代理返回仓库公开 Issues（自动过滤 PR，输出精简安全字段）
- */
 async function handleGetIssues(env, allowedOrigin) {
   const owner = env.GITHUB_OWNER || '335cut';
   const repo = env.GITHUB_REPO || 'civ6-mod-changelog';
@@ -806,9 +1284,6 @@ async function handleGetIssues(env, allowedOrigin) {
   }
 }
 
-/**
- * 处理 POST：校验表单并代为在仓库创建 GitHub Issue
- */
 async function handleCreateFeedback(request, env, allowedOrigin) {
   if (!allowedOrigin) {
     return jsonResponse({ ok: false, error: '未授权的请求来源。' }, 403, null);
@@ -865,7 +1340,6 @@ async function handleCreateFeedback(request, env, allowedOrigin) {
     );
   }
 
-  // 蜜罐反垃圾校验：隐藏字段非空时静默返回成功但不创建 Issue
   if (typeof body.website === 'string' && body.website.trim().length > 0) {
     return jsonResponse({ ok: true, ignored: true }, 200, allowedOrigin);
   }
@@ -999,6 +1473,31 @@ export default {
         );
       }
       return handleSteamInspect(request, env, allowedOrigin, url);
+    }
+
+    if (normalizedPath === '/api/steam-openid/start') {
+      if (request.method !== 'GET') {
+        return new Response('Method Not Allowed', { status: 405 });
+      }
+      return handleSteamOpenIdStart(request, env, url);
+    }
+
+    if (normalizedPath === '/api/steam-openid/callback') {
+      if (request.method !== 'GET') {
+        return new Response('Method Not Allowed', { status: 405 });
+      }
+      return handleSteamOpenIdCallback(request, env, url);
+    }
+
+    if (normalizedPath === '/api/steam-openid/verify-proof') {
+      if (request.method !== 'GET') {
+        return jsonResponse(
+          { ok: false, error: 'Method Not Allowed' },
+          405,
+          allowedOrigin
+        );
+      }
+      return handleVerifyOpenIdProof(request, env, allowedOrigin, url);
     }
 
     if (normalizedPath !== '/' && normalizedPath !== '/api/feedback') {

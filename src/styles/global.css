@@ -3320,6 +3320,203 @@ button {
   color: var(--text-primary);
 }
 
+/* ==================== Steam OpenID 官方身份自证卡片 ==================== */
+
+.bl-openid-card {
+  border-color: var(--accent-border);
+}
+
+.bl-openid-invite-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.bl-openid-invite-info {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.bl-openid-invite-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.bl-openid-invite-title code,
+.bl-openid-invite-meta code,
+.bl-openid-proof-title code,
+.bl-openid-proof-sub code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+}
+
+.bl-openid-invite-meta {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.btn-steam-openid {
+  background: #1b6e42;
+  border-color: #1b6e42;
+  color: #ffffff;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.btn-steam-openid:hover:not(:disabled) {
+  background: #155935;
+  border-color: #155935;
+  color: #ffffff;
+}
+
+.btn-steam-openid:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.bl-openid-proof-card {
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+}
+
+.bl-openid-proof-card.is-pass {
+  border-color: var(--type-added-border);
+  background: var(--type-added-bg);
+}
+
+.bl-openid-proof-card.is-fail {
+  border-color: var(--type-fixed-border);
+  background: var(--type-fixed-bg);
+}
+
+.bl-openid-proof-card.is-expired {
+  border-color: var(--type-balanced-border);
+  background: var(--type-balanced-bg);
+}
+
+.bl-openid-loading {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  padding: 6px 0;
+}
+
+.bl-openid-proof-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.bl-openid-proof-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.bl-openid-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.bl-openid-proof-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 650;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.bl-openid-proof-sub {
+  margin: 5px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.bl-openid-proof-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.bl-openid-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 12px;
+}
+
+.bl-openid-subbox {
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.bl-openid-verify-form {
+  align-items: stretch;
+}
+
+.bl-openid-subbox-title {
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.bl-openid-subbox-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.bl-openid-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.bl-openid-input-row .form-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.bl-openid-mini-err {
+  font-size: 0.76rem;
+  color: var(--type-fixed-fg);
+}
+
 /* ==================== Toast 提示 ==================== */
 
 .toast-container {
@@ -3383,7 +3580,8 @@ button {
   }
 
   .brand-subtitle,
-  .brand-divider {
+  .brand-divider,
+  .version-pill-nav {
     display: none;
   }
 }
@@ -3452,6 +3650,15 @@ button {
   .bl-result-item,
   .bl-roster-item {
     flex-direction: column;
+  }
+
+  .bl-openid-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bl-openid-input-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .hide-on-mobile {

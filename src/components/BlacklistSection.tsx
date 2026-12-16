@@ -25,6 +25,12 @@ import {
 import { copyTextToClipboard } from '../utils/export-formats';
 import { isPlayingCiv6 } from '../utils/spoof-detector';
 import {
+  buildOpenIdInviteChatText,
+  generateChallengeCode,
+  type OpenIdChallengeInvite,
+} from '../utils/steam-openid';
+import { SteamOpenIdPanel } from './SteamOpenIdPanel';
+import {
   AlertCircleIcon,
   ArrowLeftIcon,
   CheckIcon,
@@ -35,6 +41,7 @@ import {
   ExternalLinkIcon,
   FlagIcon,
   LinkIcon,
+  LockIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
@@ -50,10 +57,14 @@ interface BlacklistSectionProps {
   roomPlayers: readonly RoomCheckInputPlayer[];
   roomNetworkMode: RoomNetworkMode;
   roomCheckSource: 'url' | 'manual' | null;
+  openIdInvite: OpenIdChallengeInvite | null;
+  openIdProof: string | null;
+  openIdError: string | null;
   isAdmin: boolean;
   hasLocalModifications: boolean;
   onRunManualCheck: (players: RoomCheckInputPlayer[]) => void;
   onClearRoomCheck: () => void;
+  onClearOpenIdState: () => void;
   onBackToChangelog: () => void;
   onOpenReport: (prefill?: { networkId: string; nickname?: string }) => void;
   onOpenNewEntry: (prefill?: { networkId: string; nickname?: string }) => void;
@@ -89,10 +100,14 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
   roomPlayers,
   roomNetworkMode,
   roomCheckSource,
+  openIdInvite,
+  openIdProof,
+  openIdError,
   isAdmin,
   hasLocalModifications,
   onRunManualCheck,
   onClearRoomCheck,
+  onClearOpenIdState,
   onBackToChangelog,
   onOpenReport,
   onOpenNewEntry,
@@ -358,6 +373,17 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 当 URL 带入 OpenID 自证邀请或防伪回执时，置顶优先展示 */}
+      {(openIdInvite || openIdProof || openIdError) && (
+        <SteamOpenIdPanel
+          pendingInvite={openIdInvite}
+          initialProof={openIdProof}
+          callbackError={openIdError}
+          onClearOpenIdState={onClearOpenIdState}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* 整房体检 + 防套皮侦察报告（URL 自动带入 / 手动核验 / 示例预览时置顶显示） */}
       {checkResults.length > 0 && (
@@ -763,6 +789,36 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
 
                   {!effectiveDemoMode && item.idStatus === 'valid' && (
                     <div className="bl-result-side-actions">
+                      {item.platform === 'steam' && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          title="生成一次性点名挑战链接发给对方，通过 Valve 官方 OpenID 1 秒自证本人（支持隐身与本地改名）"
+                          onClick={() => {
+                            const invite: OpenIdChallengeInvite = {
+                              expectedSteamId: item.networkId,
+                              challenge: generateChallengeCode(),
+                              lobbyName: item.lobbyName,
+                            };
+                            void handleCopyText(
+                              buildOpenIdInviteChatText(invite),
+                              `openid-${item.entryKey}`,
+                              `已复制 ${item.lobbyName || item.networkId} 的 OpenID 自证邀请（挑战码 ${invite.challenge}），发给对方点开登录即可验真`
+                            );
+                          }}
+                        >
+                          {copiedId === `openid-${item.entryKey}` ? (
+                            <CheckIcon size={13} />
+                          ) : (
+                            <LockIcon size={13} />
+                          )}
+                          <span>
+                            {copiedId === `openid-${item.entryKey}`
+                              ? '已复制邀请'
+                              : '发起 OpenID 自证'}
+                          </span>
+                        </button>
+                      )}
                       {isAdmin ? (
                         entry ? (
                           <button
@@ -814,6 +870,17 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
             })}
           </ul>
         </div>
+      )}
+
+      {/* 常态下的 Steam 官方 OpenID 自证与回执核验工作区 */}
+      {!(openIdInvite || openIdProof || openIdError) && (
+        <SteamOpenIdPanel
+          pendingInvite={null}
+          initialProof={null}
+          callbackError={null}
+          onClearOpenIdState={onClearOpenIdState}
+          onNotify={onNotify}
+        />
       )}
 
       {/* 手动单个 / 批量快速查房卡片 */}
