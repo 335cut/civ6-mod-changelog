@@ -17,7 +17,10 @@ import type {
   RoomNetworkMode,
 } from './types/blacklist';
 import type { ReleaseEntry } from './types/changelog';
-import { parseRoomCheckFromUrl } from './utils/blacklist-utils';
+import {
+  detectPlayerPlatform,
+  parseRoomCheckFromUrl,
+} from './utils/blacklist-utils';
 import {
   parseOpenIdRouteFromUrl,
   type OpenIdChallengeInvite,
@@ -51,27 +54,34 @@ const BlacklistSyncModal = lazy(
 const BlacklistReportModal = lazy(
   () => import('./components/BlacklistReportModal')
 );
+const MatchStatsSection = lazy(
+  () => import('./components/MatchStatsSection')
+);
+
+/**
+ * 解析 URL 是否直达群车战绩板块（支持 ?tab=stats 与 Mod 一键导出的 ?tab=stats&upload=1）
+ */
+function parseStatsRouteFromUrl(search: string): {
+  isStatsRoute: boolean;
+  autoOpenUpload: boolean;
+} {
+  try {
+    const params = new URLSearchParams(search);
+    const isStatsRoute = params.get('tab') === 'stats';
+    const autoOpenUpload = isStatsRoute && params.get('upload') === '1';
+    return { isStatsRoute, autoOpenUpload };
+  } catch {
+    return { isStatsRoute: false, autoOpenUpload: false };
+  }
+}
 
 /**
  * 同步更新浏览器地址栏的板块参数，保持前进刷新后状态一致（不覆盖 admin 等其他查询参数）
  */
-function syncSectionQueryParam(section: AppSection, clearCheckParams = false) {
+function syncSectionQueryParam(section: AppSection, clearExtraParams = false) {
   try {
     const url = new URL(window.location.href);
-    if (section === 'blacklist') {
-      url.searchParams.set('tab', 'blacklist');
-      if (clearCheckParams) {
-        url.searchParams.delete('p');
-        url.searchParams.delete('check');
-        url.searchParams.delete('net');
-        url.searchParams.delete('verify_id');
-        url.searchParams.delete('ch');
-        url.searchParams.delete('vname');
-        url.searchParams.delete('proof');
-        url.searchParams.delete('openid_err');
-      }
-    } else {
-      url.searchParams.delete('tab');
+    const clearBlacklistParams = () => {
       url.searchParams.delete('p');
       url.searchParams.delete('check');
       url.searchParams.delete('net');
@@ -80,6 +90,24 @@ function syncSectionQueryParam(section: AppSection, clearCheckParams = false) {
       url.searchParams.delete('vname');
       url.searchParams.delete('proof');
       url.searchParams.delete('openid_err');
+    };
+
+    if (section === 'blacklist') {
+      url.searchParams.set('tab', 'blacklist');
+      url.searchParams.delete('upload');
+      if (clearExtraParams) {
+        clearBlacklistParams();
+      }
+    } else if (section === 'stats') {
+      url.searchParams.set('tab', 'stats');
+      clearBlacklistParams();
+      if (clearExtraParams) {
+        url.searchParams.delete('upload');
+      }
+    } else {
+      url.searchParams.delete('tab');
+      url.searchParams.delete('upload');
+      clearBlacklistParams();
     }
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
     window.history.replaceState(null, '', nextUrl);
@@ -136,11 +164,28 @@ export function App() {
       ),
     []
   );
+  const initialStatsRoute = useMemo(
+    () =>
+      parseStatsRouteFromUrl(
+        typeof window !== 'undefined' ? window.location.search : ''
+      ),
+    []
+  );
 
-  const [activeSection, setActiveSection] = useState<AppSection>(() =>
-    initialBlacklistRoute.isBlacklistRoute || initialOpenIdRoute.hasOpenIdParams
-      ? 'blacklist'
-      : 'changelog'
+  const [activeSection, setActiveSection] = useState<AppSection>(() => {
+    if (
+      initialBlacklistRoute.isBlacklistRoute ||
+      initialOpenIdRoute.hasOpenIdParams
+    ) {
+      return 'blacklist';
+    }
+    if (initialStatsRoute.isStatsRoute) {
+      return 'stats';
+    }
+    return 'changelog';
+  });
+  const [autoOpenStatsUpload, setAutoOpenStatsUpload] = useState<boolean>(
+    () => initialStatsRoute.autoOpenUpload
   );
   const [roomCheckPlayers, setRoomCheckPlayers] = useState<
     RoomCheckInputPlayer[]
@@ -280,6 +325,36 @@ export function App() {
     setRoomCheckSource(null);
     syncSectionQueryParam('blacklist', true);
   }, []);
+
+  const handleConsumeAutoOpenUpload = useCallback(() => {
+    setAutoOpenStatsUpload(false);
+    syncSectionQueryParam('stats', true);
+  }, []);
+
+  const handleInspectPlayerInBlacklist = useCallback(
+    (networkId: string, playerName: string) => {
+      const cleanedId = networkId.trim();
+      const platform = detectPlayerPlatform(cleanedId);
+      setRoomCheckPlayers([
+        {
+          entryKey: `stats-jump-${cleanedId || playerName}`,
+          networkId: cleanedId,
+          lobbyName: playerName,
+          platform,
+          idStatus:
+            !cleanedId ? 'missing' : platform === 'unknown' ? 'invalid' : 'valid',
+          rawId: platform === 'unknown' ? cleanedId : undefined,
+        },
+      ]);
+      setRoomNetworkMode('unknown');
+      setRoomCheckSource('manual');
+      setActiveSection('blacklist');
+      syncSectionQueryParam('blacklist', true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`已跳转至黑名单查房核验「${playerName}」`);
+    },
+    [showToast]
+  );
 
   const handleClearOpenIdState = useCallback(() => {
     setOpenIdInvite(null);
@@ -524,6 +599,24 @@ export function App() {
             </div>
           </main>
         </>
+      ) : activeSection === 'stats' ? (
+        <main className="container blacklist-main-container">
+          <Suspense
+            fallback={
+              <div className="empty-state">
+                <h3>正在加载群车数据统计工作台...</h3>
+              </div>
+            }
+          >
+            <MatchStatsSection
+              autoOpenUpload={autoOpenStatsUpload}
+              onConsumeAutoOpenUpload={handleConsumeAutoOpenUpload}
+              onBackToChangelog={() => handleSelectSection('changelog')}
+              onInspectPlayerInBlacklist={handleInspectPlayerInBlacklist}
+              onNotify={showToast}
+            />
+          </Suspense>
+        </main>
       ) : (
         <main className="container blacklist-main-container">
           <Suspense
@@ -594,8 +687,12 @@ export function App() {
             {isAdmin
               ? activeSection === 'blacklist'
                 ? '管理员维护模式 · 导出 blacklist.ts 提交至 GitHub 即可全群生效'
-                : '管理员维护模式 · 导出 initial-releases.ts 提交至 GitHub 即可全群生效'
-              : '官方更新日志与联机查房站 · 仅模组管理员可维护发布'}
+                : activeSection === 'stats'
+                  ? '群车数据统计（试验） · 多群云端战报与科文粮锤复盘'
+                  : '管理员维护模式 · 导出 initial-releases.ts 提交至 GitHub 即可全群生效'
+              : activeSection === 'stats'
+                ? '群车对局数据统计试验站 · Cloudflare D1 云端归档'
+                : '官方更新日志与联机查房站 · 仅模组管理员可维护发布'}
           </span>
         </div>
       </footer>

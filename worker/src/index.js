@@ -123,8 +123,9 @@ function jsonResponse(payload, status, allowedOrigin, extraHeaders = {}) {
   };
   if (allowedOrigin) {
     headers['Access-Control-Allow-Origin'] = allowedOrigin;
-    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
-    headers['Access-Control-Allow-Headers'] = 'Content-Type, Accept';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
+    headers['Access-Control-Allow-Headers'] =
+      'Content-Type, Accept, X-Stats-Passcode';
     headers['Vary'] = 'Origin';
   }
   return new Response(JSON.stringify(payload), { status, headers });
@@ -1441,6 +1442,1043 @@ async function handleCreateFeedback(request, env, allowedOrigin) {
   }
 }
 
+/* ==================== 群车数据统计（Cloudflare D1 云端引擎） ==================== */
+
+const STATS_MAX_PAYLOAD_BYTES = 262_144; // 256 KB
+const STATS_WRITE_MAX_REQUESTS = 12;
+const ipStatsWriteHistory = new Map();
+let statsSchemaInitialized = false;
+
+/**
+ * 校验群管上传口令（支持环境变量 STATS_UPLOAD_PASSCODE 用英文逗号配置多个群管口令）
+ */
+function verifyStatsPasscode(request, env) {
+  const configuredRaw =
+    typeof env.STATS_UPLOAD_PASSCODE === 'string'
+      ? env.STATS_UPLOAD_PASSCODE.trim()
+      : '';
+  if (!configuredRaw) {
+    return {
+      ok: false,
+      status: 500,
+      error:
+        '服务端尚未配置 STATS_UPLOAD_PASSCODE（群车战报上传口令），请在 Cloudflare Worker 变量中配置。',
+    };
+  }
+
+  const provided = (request.headers.get('X-Stats-Passcode') || '').trim();
+  if (!provided) {
+    return {
+      ok: false,
+      status: 401,
+      error: '请填写群管上传口令后再执行写入操作。',
+    };
+  }
+
+  const candidates = configuredRaw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const matched = candidates.some((secret) =>
+    constantTimeEqual(provided, secret)
+  );
+  if (!matched) {
+    return {
+      ok: false,
+      status: 403,
+      error: '上传口令错误，仅授权群管或房主可上传或管理群车战报。',
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * 首次访问 D1 时自动初始化 3 张表与索引（零手工 SQL 门槛）
+ */
+async function ensureStatsSchema(db) {
+  if (statsSchemaInitialized) {
+    return;
+  }
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS groups (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS matches (
+        id TEXT PRIMARY KEY,
+        group_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        ended_at TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL DEFAULT 0,
+        total_turns INTEGER NOT NULL DEFAULT 1,
+        map_script TEXT NOT NULL DEFAULT '',
+        game_speed TEXT NOT NULL DEFAULT '',
+        winning_team INTEGER,
+        victory_type TEXT NOT NULL DEFAULT 'gg',
+        mods_json TEXT NOT NULL DEFAULT '[]',
+        turns_json TEXT NOT NULL DEFAULT '[]',
+        curves_json TEXT NOT NULL DEFAULT '{}',
+        uploaded_by TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS match_players (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        match_id TEXT NOT NULL,
+        group_id TEXT NOT NULL,
+        slot INTEGER NOT NULL DEFAULT 1,
+        network_id TEXT NOT NULL,
+        player_name TEXT NOT NULL,
+        team INTEGER NOT NULL DEFAULT 1,
+        is_winner INTEGER NOT NULL DEFAULT 0,
+        civ_type TEXT NOT NULL DEFAULT '',
+        civ_name TEXT NOT NULL DEFAULT '',
+        leader_type TEXT NOT NULL DEFAULT '',
+        leader_name TEXT NOT NULL DEFAULT '',
+        kills_count INTEGER NOT NULL DEFAULT 0,
+        deaths_count INTEGER NOT NULL DEFAULT 0,
+        kill_strength INTEGER NOT NULL DEFAULT 0,
+        death_strength INTEGER NOT NULL DEFAULT 0,
+        kd_ratio REAL NOT NULL DEFAULT 0,
+        luxuries_unique INTEGER NOT NULL DEFAULT 0,
+        luxuries_total INTEGER NOT NULL DEFAULT 0,
+        final_science REAL NOT NULL DEFAULT 0,
+        final_culture REAL NOT NULL DEFAULT 0,
+        final_food REAL NOT NULL DEFAULT 0,
+        final_production REAL NOT NULL DEFAULT 0,
+        final_cities INTEGER NOT NULL DEFAULT 0,
+        final_population INTEGER NOT NULL DEFAULT 0,
+        final_score INTEGER NOT NULL DEFAULT 0
+      )`
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_matches_group_started ON matches (group_id, started_at DESC)`
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_mp_match ON match_players (match_id)`
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_mp_group_net ON match_players (group_id, network_id)`
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_mp_net ON match_players (network_id)`
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_mp_leader ON match_players (group_id, leader_type)`
+    ),
+  ]);
+  statsSchemaInitialized = true;
+}
+
+function toSafeNum(value, min = 0, max = 1_000_000, digits = 1) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    return min;
+  }
+  const clamped = Math.max(min, Math.min(max, n));
+  if (digits === 0) {
+    return Math.round(clamped);
+  }
+  const factor = Math.pow(10, digits);
+  return Math.round(clamped * factor) / factor;
+}
+
+function makeGroupId(name) {
+  const asciiSlug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24);
+  const rand = Math.random().toString(36).slice(2, 7);
+  return asciiSlug ? `grp-${asciiSlug}-${rand}` : `grp-${Date.now().toString(36)}-${rand}`;
+}
+
+function parseJsonSafe(raw, fallback) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * 校验并归一化上传的对局战报载荷
+ */
+function sanitizeIncomingMatch(body) {
+  if (!body || typeof body !== 'object') {
+    return { ok: false, error: '无效的对局战报数据。' };
+  }
+
+  const groupId = sanitizeText(body.groupId, 64);
+  if (!groupId || !/^[A-Za-z0-9_-]+$/.test(groupId)) {
+    return { ok: false, error: '请先选择所属群分馆。' };
+  }
+
+  const rawId = sanitizeText(body.id || '', 80).replace(/[^A-Za-z0-9_-]/g, '');
+  const matchId =
+    rawId || `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const nowIso = new Date().toISOString();
+  const startedAt =
+    typeof body.startedAt === 'string' && !Number.isNaN(Date.parse(body.startedAt))
+      ? new Date(body.startedAt).toISOString()
+      : nowIso;
+  const endedAt =
+    typeof body.endedAt === 'string' && !Number.isNaN(Date.parse(body.endedAt))
+      ? new Date(body.endedAt).toISOString()
+      : nowIso;
+
+  const durationMinutes = toSafeNum(body.durationMinutes, 0, 2880, 0);
+  const totalTurns = toSafeNum(body.totalTurns, 1, 1500, 0);
+  const title =
+    sanitizeText(body.title, 96) ||
+    `${startedAt.slice(0, 10)} 群车战报（T${totalTurns}）`;
+  const mapScript = sanitizeText(body.mapScript || '', 80);
+  const gameSpeed = sanitizeText(body.gameSpeed || '', 32);
+  const uploadedBy = sanitizeText(body.uploadedBy || '', 40);
+  const notes = sanitizeText(body.notes || '', 600);
+
+  const validVictories = new Set([
+    'gg',
+    'domination',
+    'science',
+    'culture',
+    'religion',
+    'diplomatic',
+    'score',
+    'draw',
+  ]);
+  const victoryType = validVictories.has(String(body.victoryType || '').toLowerCase())
+    ? String(body.victoryType).toLowerCase()
+    : 'gg';
+
+  const winningTeam =
+    body.winningTeam === null ||
+    body.winningTeam === undefined ||
+    body.winningTeam === '' ||
+    Number(body.winningTeam) < 0
+      ? null
+      : toSafeNum(body.winningTeam, 0, 64, 0);
+
+  // 清洗 Mod 列表（最多 80 个）
+  const rawMods = Array.isArray(body.mods) ? body.mods : [];
+  const mods = rawMods
+    .slice(0, 80)
+    .map((m) => ({
+      id: sanitizeText(String(m?.id ?? ''), 64),
+      name: sanitizeText(String(m?.name ?? ''), 96),
+      version: sanitizeText(String(m?.version ?? ''), 24),
+    }))
+    .filter((m) => m.name);
+
+  // 清洗玩家明细（至少 2 人，最多 24 人）
+  const rawPlayers = Array.isArray(body.players) ? body.players : [];
+  if (rawPlayers.length < 2 || rawPlayers.length > 24) {
+    return {
+      ok: false,
+      error: '对局至少需要 2 名玩家（最多 24 名），请检查战报内容。',
+    };
+  }
+
+  const players = [];
+  for (let i = 0; i < rawPlayers.length; i += 1) {
+    const p = rawPlayers[i] || {};
+    const slot = toSafeNum(p.slot ?? i + 1, 1, 64, 0);
+    const playerName = sanitizeText(p.playerName || p.name || '', 48) || `玩家#${slot}`;
+    const rawNetId = sanitizeText(p.networkId || p.id || '', 64);
+    const networkId = rawNetId || `LOCAL_${playerName.slice(0, 24)}_${slot}`;
+    const team = toSafeNum(p.team ?? 1, 0, 64, 0);
+    const isWinner =
+      winningTeam !== null ? (team === winningTeam ? 1 : 0) : p.isWinner ? 1 : 0;
+
+    const killsCount = toSafeNum(p.killsCount ?? p.kills ?? 0, 0, 9999, 0);
+    const deathsCount = toSafeNum(p.deathsCount ?? p.deaths ?? 0, 0, 9999, 0);
+    const killStrength = toSafeNum(p.killStrength ?? p.killStr ?? 0, 0, 9_999_999, 0);
+    const deathStrength = toSafeNum(p.deathStrength ?? p.deathStr ?? 0, 0, 9_999_999, 0);
+    // 战损比优先以击杀/阵亡战力计算，无战力数据时退回单位击杀/阵亡比
+    let kdRatio = 0;
+    if (killStrength > 0 || deathStrength > 0) {
+      kdRatio =
+        deathStrength > 0
+          ? toSafeNum(killStrength / deathStrength, 0, 999, 2)
+          : toSafeNum(killStrength > 0 ? Math.min(99, killStrength / 40) : 0, 0, 99, 2);
+    } else if (killsCount > 0 || deathsCount > 0) {
+      kdRatio =
+        deathsCount > 0
+          ? toSafeNum(killsCount / deathsCount, 0, 999, 2)
+          : toSafeNum(killsCount, 0, 99, 2);
+    }
+
+    players.push({
+      slot,
+      networkId,
+      playerName,
+      team,
+      isWinner,
+      civType: sanitizeText(p.civType || '', 64),
+      civName: sanitizeText(p.civName || '', 48) || '未知文明',
+      leaderType: sanitizeText(p.leaderType || '', 64),
+      leaderName: sanitizeText(p.leaderName || '', 48) || '未知领袖',
+      killsCount,
+      deathsCount,
+      killStrength,
+      deathStrength,
+      kdRatio,
+      luxuriesUnique: toSafeNum(p.luxuriesUnique ?? p.luxU ?? 0, 0, 99, 0),
+      luxuriesTotal: toSafeNum(p.luxuriesTotal ?? p.luxT ?? 0, 0, 999, 0),
+      finalScience: toSafeNum(p.finalScience ?? p.sci ?? 0, 0, 999_999, 1),
+      finalCulture: toSafeNum(p.finalCulture ?? p.cul ?? 0, 0, 999_999, 1),
+      finalFood: toSafeNum(p.finalFood ?? p.food ?? 0, 0, 999_999, 1),
+      finalProduction: toSafeNum(p.finalProduction ?? p.prod ?? 0, 0, 999_999, 1),
+      finalCities: toSafeNum(p.finalCities ?? p.cities ?? 0, 0, 500, 0),
+      finalPopulation: toSafeNum(p.finalPopulation ?? p.pop ?? 0, 0, 99_999, 0),
+      finalScore: toSafeNum(p.finalScore ?? p.score ?? 0, 0, 999_999, 0),
+    });
+  }
+
+  // 清洗采样回合号与科/文/粮/锤曲线（最多 160 个采样点）
+  const rawTurns = Array.isArray(body.turns) ? body.turns : [];
+  const turns = rawTurns
+    .slice(0, 160)
+    .map((t) => toSafeNum(t, 1, 1500, 0));
+
+  const rawCurves =
+    body.curves && typeof body.curves === 'object' ? body.curves : {};
+  const curves = {};
+  for (const p of players) {
+    const keyCandidates = [String(p.slot), p.networkId];
+    let src = null;
+    for (const k of keyCandidates) {
+      if (rawCurves[k] && typeof rawCurves[k] === 'object') {
+        src = rawCurves[k];
+        break;
+      }
+    }
+    if (src) {
+      const cleanSeries = (arr) =>
+        Array.isArray(arr)
+          ? arr.slice(0, turns.length || 160).map((v) => toSafeNum(v, 0, 999_999, 1))
+          : [];
+      curves[String(p.slot)] = {
+        sci: cleanSeries(src.sci),
+        cul: cleanSeries(src.cul),
+        food: cleanSeries(src.food),
+        prod: cleanSeries(src.prod),
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    match: {
+      id: matchId,
+      groupId,
+      title,
+      startedAt,
+      endedAt,
+      durationMinutes,
+      totalTurns,
+      mapScript,
+      gameSpeed,
+      winningTeam,
+      victoryType,
+      mods,
+      turns,
+      curves,
+      uploadedBy,
+      notes,
+      createdAt: nowIso,
+      players,
+    },
+  };
+}
+
+/**
+ * 路由分发：/api/stats/*
+ */
+async function handleStatsRoutes(request, env, allowedOrigin, url, normalizedPath) {
+  const hasD1 = Boolean(env.STATS_DB && typeof env.STATS_DB.prepare === 'function');
+  const passcodeConfigured =
+    typeof env.STATS_UPLOAD_PASSCODE === 'string' &&
+    env.STATS_UPLOAD_PASSCODE.trim().length > 0;
+
+  if (normalizedPath === '/api/stats/status') {
+    return jsonResponse(
+      { ok: true, d1Bound: hasD1, passcodeConfigured },
+      200,
+      allowedOrigin
+    );
+  }
+
+  if (!hasD1) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'D1_NOT_BOUND',
+        error:
+          'Cloudflare Worker 尚未绑定 D1 云数据库（Binding 名称需为 STATS_DB），完成后即可启用多群战绩云端统计。',
+      },
+      503,
+      allowedOrigin
+    );
+  }
+
+  const db = env.STATS_DB;
+  try {
+    await ensureStatsSchema(db);
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error:
+          err instanceof Error
+            ? `初始化 D1 数据表失败：${err.message}`
+            : '初始化 D1 数据表失败。',
+      },
+      500,
+      allowedOrigin
+    );
+  }
+
+  // 1. GET /api/stats/groups
+  if (normalizedPath === '/api/stats/groups' && request.method === 'GET') {
+    const res = await db
+      .prepare(
+        `SELECT g.id, g.name, g.description, g.created_at,
+                COUNT(m.id) AS match_count,
+                MAX(m.started_at) AS last_match_at
+         FROM groups g
+         LEFT JOIN matches m ON m.group_id = g.id
+         GROUP BY g.id
+         ORDER BY match_count DESC, g.created_at ASC`
+      )
+      .all();
+    const groups = (res.results || []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description || '',
+      createdAt: row.created_at,
+      matchCount: Number(row.match_count || 0),
+      lastMatchAt: row.last_match_at || null,
+    }));
+    return jsonResponse({ ok: true, groups }, 200, allowedOrigin, {
+      'Cache-Control': 'public, max-age=15',
+    });
+  }
+
+  // 2. POST /api/stats/groups（新建群分馆）
+  if (normalizedPath === '/api/stats/groups' && request.method === 'POST') {
+    if (!allowedOrigin) {
+      return jsonResponse({ ok: false, error: '未授权的请求来源。' }, 403, null);
+    }
+    const auth = verifyStatsPasscode(request, env);
+    if (!auth.ok) {
+      return jsonResponse({ ok: false, error: auth.error }, auth.status, allowedOrigin);
+    }
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ ok: false, error: 'JSON 格式不正确。' }, 400, allowedOrigin);
+    }
+    const name = sanitizeText(body?.name, 40);
+    const description = sanitizeText(body?.description || '', 120);
+    if (name.length < 2) {
+      return jsonResponse(
+        { ok: false, error: '群名称至少需要 2 个字符。' },
+        400,
+        allowedOrigin
+      );
+    }
+    const groupId = makeGroupId(name);
+    const createdAt = new Date().toISOString();
+    try {
+      await db
+        .prepare(
+          `INSERT INTO groups (id, name, description, created_at) VALUES (?, ?, ?, ?)`
+        )
+        .bind(groupId, name, description, createdAt)
+        .run();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/unique/i.test(msg)) {
+        return jsonResponse(
+          { ok: false, error: `已存在同名群分馆「${name}」，请换一个名称。` },
+          409,
+          allowedOrigin
+        );
+      }
+      return jsonResponse(
+        { ok: false, error: '创建群分馆失败，请稍后重试。' },
+        500,
+        allowedOrigin
+      );
+    }
+    return jsonResponse(
+      {
+        ok: true,
+        group: {
+          id: groupId,
+          name,
+          description,
+          createdAt,
+          matchCount: 0,
+          lastMatchAt: null,
+        },
+      },
+      201,
+      allowedOrigin
+    );
+  }
+
+  // 3. DELETE /api/stats/groups/:id
+  const groupDelMatch = normalizedPath.match(/^\/api\/stats\/groups\/([A-Za-z0-9_-]+)$/);
+  if (groupDelMatch && request.method === 'DELETE') {
+    if (!allowedOrigin) {
+      return jsonResponse({ ok: false, error: '未授权的请求来源。' }, 403, null);
+    }
+    const auth = verifyStatsPasscode(request, env);
+    if (!auth.ok) {
+      return jsonResponse({ ok: false, error: auth.error }, auth.status, allowedOrigin);
+    }
+    const targetId = groupDelMatch[1];
+    const cntRow = await db
+      .prepare(`SELECT COUNT(*) AS cnt FROM matches WHERE group_id = ?`)
+      .bind(targetId)
+      .first();
+    if (Number(cntRow?.cnt || 0) > 0) {
+      return jsonResponse(
+        { ok: false, error: '该群已有历史战报记录，请先清空或删除对应对局后再删除群分馆。' },
+        409,
+        allowedOrigin
+      );
+    }
+    await db.prepare(`DELETE FROM groups WHERE id = ?`).bind(targetId).run();
+    return jsonResponse({ ok: true }, 200, allowedOrigin);
+  }
+
+  // 4. GET /api/stats/overview?groupId=...
+  if (normalizedPath === '/api/stats/overview' && request.method === 'GET') {
+    const groupId = sanitizeText(url.searchParams.get('groupId') || '', 64);
+    const filterByGroup = Boolean(groupId && groupId !== 'all');
+
+    const groupsRes = await db
+      .prepare(
+        `SELECT g.id, g.name, g.description, g.created_at,
+                COUNT(m.id) AS match_count,
+                MAX(m.started_at) AS last_match_at
+         FROM groups g
+         LEFT JOIN matches m ON m.group_id = g.id
+         GROUP BY g.id
+         ORDER BY match_count DESC, g.created_at ASC`
+      )
+      .all();
+
+    const groups = (groupsRes.results || []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description || '',
+      createdAt: row.created_at,
+      matchCount: Number(row.match_count || 0),
+      lastMatchAt: row.last_match_at || null,
+    }));
+    const groupNameMap = new Map(groups.map((g) => [g.id, g.name]));
+
+    const matchesStmt = filterByGroup
+      ? db
+          .prepare(
+            `SELECT id, group_id, title, started_at, ended_at, duration_minutes,
+                    total_turns, map_script, game_speed, winning_team, victory_type,
+                    mods_json, uploaded_by, notes, created_at
+             FROM matches WHERE group_id = ? ORDER BY started_at DESC LIMIT 60`
+          )
+          .bind(groupId)
+      : db.prepare(
+          `SELECT id, group_id, title, started_at, ended_at, duration_minutes,
+                  total_turns, map_script, game_speed, winning_team, victory_type,
+                  mods_json, uploaded_by, notes, created_at
+           FROM matches ORDER BY started_at DESC LIMIT 60`
+        );
+
+    const playersStmt = filterByGroup
+      ? db
+          .prepare(
+            `SELECT match_id, slot, network_id, player_name, team, is_winner,
+                    civ_type, civ_name, leader_type, leader_name,
+                    kills_count, deaths_count, kill_strength, death_strength, kd_ratio,
+                    luxuries_unique, luxuries_total,
+                    final_science, final_culture, final_food, final_production,
+                    final_cities, final_population, final_score
+             FROM match_players WHERE group_id = ?`
+          )
+          .bind(groupId)
+      : db.prepare(
+          `SELECT match_id, slot, network_id, player_name, team, is_winner,
+                  civ_type, civ_name, leader_type, leader_name,
+                  kills_count, deaths_count, kill_strength, death_strength, kd_ratio,
+                  luxuries_unique, luxuries_total,
+                  final_science, final_culture, final_food, final_production,
+                  final_cities, final_population, final_score
+           FROM match_players`
+        );
+
+    const [matchesRes, playersRes] = await Promise.all([
+      matchesStmt.all(),
+      playersStmt.all(),
+    ]);
+
+    const playersByMatch = new Map();
+    const playerAgg = new Map();
+    const leaderAgg = new Map();
+
+    for (const row of playersRes.results || []) {
+      const mapped = {
+        slot: Number(row.slot),
+        networkId: row.network_id,
+        playerName: row.player_name,
+        team: Number(row.team),
+        isWinner: Boolean(row.is_winner),
+        civType: row.civ_type,
+        civName: row.civ_name,
+        leaderType: row.leader_type,
+        leaderName: row.leader_name,
+        killsCount: Number(row.kills_count || 0),
+        deathsCount: Number(row.deaths_count || 0),
+        killStrength: Number(row.kill_strength || 0),
+        deathStrength: Number(row.death_strength || 0),
+        kdRatio: Number(row.kd_ratio || 0),
+        luxuriesUnique: Number(row.luxuries_unique || 0),
+        luxuriesTotal: Number(row.luxuries_total || 0),
+        finalScience: Number(row.final_science || 0),
+        finalCulture: Number(row.final_culture || 0),
+        finalFood: Number(row.final_food || 0),
+        finalProduction: Number(row.final_production || 0),
+        finalCities: Number(row.final_cities || 0),
+        finalPopulation: Number(row.final_population || 0),
+        finalScore: Number(row.final_score || 0),
+      };
+
+      const arr = playersByMatch.get(row.match_id) || [];
+      arr.push(mapped);
+      playersByMatch.set(row.match_id, arr);
+
+      // 聚合玩家生涯
+      const pKey = mapped.networkId;
+      let pa = playerAgg.get(pKey);
+      if (!pa) {
+        pa = {
+          networkId: mapped.networkId,
+          latestName: mapped.playerName,
+          matches: 0,
+          wins: 0,
+          totalKills: 0,
+          totalDeaths: 0,
+          totalKillStr: 0,
+          totalDeathStr: 0,
+          sumScience: 0,
+          sumCulture: 0,
+          sumFood: 0,
+          sumProduction: 0,
+          sumLuxUnique: 0,
+          leaderCounts: new Map(),
+        };
+        playerAgg.set(pKey, pa);
+      }
+      pa.latestName = mapped.playerName || pa.latestName;
+      pa.matches += 1;
+      if (mapped.isWinner) pa.wins += 1;
+      pa.totalKills += mapped.killsCount;
+      pa.totalDeaths += mapped.deathsCount;
+      pa.totalKillStr += mapped.killStrength;
+      pa.totalDeathStr += mapped.deathStrength;
+      pa.sumScience += mapped.finalScience;
+      pa.sumCulture += mapped.finalCulture;
+      pa.sumFood += mapped.finalFood;
+      pa.sumProduction += mapped.finalProduction;
+      pa.sumLuxUnique += mapped.luxuriesUnique;
+      if (mapped.leaderName) {
+        pa.leaderCounts.set(
+          mapped.leaderName,
+          (pa.leaderCounts.get(mapped.leaderName) || 0) + 1
+        );
+      }
+
+      // 聚合领袖榜
+      const lKey = mapped.leaderType || mapped.leaderName;
+      if (lKey) {
+        let la = leaderAgg.get(lKey);
+        if (!la) {
+          la = {
+            leaderType: mapped.leaderType || lKey,
+            leaderName: mapped.leaderName || lKey,
+            civName: mapped.civName || '',
+            picks: 0,
+            wins: 0,
+            totalKillStr: 0,
+            totalDeathStr: 0,
+            sumScience: 0,
+            sumProduction: 0,
+          };
+          leaderAgg.set(lKey, la);
+        }
+        la.picks += 1;
+        if (mapped.isWinner) la.wins += 1;
+        la.totalKillStr += mapped.killStrength;
+        la.totalDeathStr += mapped.deathStrength;
+        la.sumScience += mapped.finalScience;
+        la.sumProduction += mapped.finalProduction;
+      }
+    }
+
+    const matches = (matchesRes.results || []).map((m) => {
+      const mods = parseJsonSafe(m.mods_json, []);
+      const list = (playersByMatch.get(m.id) || []).sort(
+        (a, b) => a.team - b.team || a.slot - b.slot
+      );
+      return {
+        id: m.id,
+        groupId: m.group_id,
+        groupName: groupNameMap.get(m.group_id) || m.group_id,
+        title: m.title,
+        startedAt: m.started_at,
+        endedAt: m.ended_at,
+        durationMinutes: Number(m.duration_minutes || 0),
+        totalTurns: Number(m.total_turns || 0),
+        mapScript: m.map_script || '',
+        gameSpeed: m.game_speed || '',
+        winningTeam:
+          m.winning_team === null || m.winning_team === undefined
+            ? null
+            : Number(m.winning_team),
+        victoryType: m.victory_type || 'gg',
+        modCount: Array.isArray(mods) ? mods.length : 0,
+        mods: Array.isArray(mods) ? mods.slice(0, 6) : [],
+        uploadedBy: m.uploaded_by || '',
+        notes: m.notes || '',
+        players: list,
+      };
+    });
+
+    const playerLeaderboard = Array.from(playerAgg.values())
+      .map((pa) => {
+        let favoriteLeader = '';
+        let bestCount = 0;
+        for (const [lname, cnt] of pa.leaderCounts.entries()) {
+          if (cnt > bestCount) {
+            bestCount = cnt;
+            favoriteLeader = lname;
+          }
+        }
+        const kdRatio =
+          pa.totalDeathStr > 0
+            ? toSafeNum(pa.totalKillStr / pa.totalDeathStr, 0, 999, 2)
+            : pa.totalDeaths > 0
+              ? toSafeNum(pa.totalKills / pa.totalDeaths, 0, 999, 2)
+              : toSafeNum(pa.totalKills, 0, 99, 2);
+        return {
+          networkId: pa.networkId,
+          playerName: pa.latestName,
+          matches: pa.matches,
+          wins: pa.wins,
+          winRate: pa.matches > 0 ? Math.round((pa.wins / pa.matches) * 1000) / 10 : 0,
+          totalKills: pa.totalKills,
+          totalDeaths: pa.totalDeaths,
+          totalKillStrength: pa.totalKillStr,
+          totalDeathStrength: pa.totalDeathStr,
+          kdRatio,
+          avgScience: toSafeNum(pa.sumScience / pa.matches, 0, 999_999, 1),
+          avgCulture: toSafeNum(pa.sumCulture / pa.matches, 0, 999_999, 1),
+          avgFood: toSafeNum(pa.sumFood / pa.matches, 0, 999_999, 1),
+          avgProduction: toSafeNum(pa.sumProduction / pa.matches, 0, 999_999, 1),
+          avgLuxuriesUnique: toSafeNum(pa.sumLuxUnique / pa.matches, 0, 99, 1),
+          favoriteLeader,
+        };
+      })
+      .sort((a, b) => b.matches - a.matches || b.winRate - a.winRate || b.kdRatio - a.kdRatio);
+
+    const leaderLeaderboard = Array.from(leaderAgg.values())
+      .map((la) => ({
+        leaderType: la.leaderType,
+        leaderName: la.leaderName,
+        civName: la.civName,
+        picks: la.picks,
+        wins: la.wins,
+        winRate: la.picks > 0 ? Math.round((la.wins / la.picks) * 1000) / 10 : 0,
+        avgKdRatio:
+          la.totalDeathStr > 0
+            ? toSafeNum(la.totalKillStr / la.totalDeathStr, 0, 999, 2)
+            : 0,
+        avgScience: toSafeNum(la.sumScience / la.picks, 0, 999_999, 1),
+        avgProduction: toSafeNum(la.sumProduction / la.picks, 0, 999_999, 1),
+      }))
+      .sort((a, b) => b.picks - a.picks || b.winRate - a.winRate);
+
+    const totalTurns = matches.reduce((sum, item) => sum + item.totalTurns, 0);
+
+    return jsonResponse(
+      {
+        ok: true,
+        groups,
+        totals: {
+          groupCount: groups.length,
+          matchCount: matches.length,
+          uniquePlayerCount: playerLeaderboard.length,
+          totalTurns,
+        },
+        matches,
+        playerLeaderboard,
+        leaderLeaderboard,
+      },
+      200,
+      allowedOrigin,
+      { 'Cache-Control': 'public, max-age=15' }
+    );
+  }
+
+  // 5. GET /api/stats/matches/:id（单局完整复盘含科/文/粮/锤曲线与全量 Mod）
+  const matchDetailMatch = normalizedPath.match(/^\/api\/stats\/matches\/([A-Za-z0-9_-]+)$/);
+  if (matchDetailMatch && request.method === 'GET') {
+    const matchId = matchDetailMatch[1];
+    const row = await db
+      .prepare(`SELECT * FROM matches WHERE id = ?`)
+      .bind(matchId)
+      .first();
+    if (!row) {
+      return jsonResponse({ ok: false, error: '未找到该场对局记录。' }, 404, allowedOrigin);
+    }
+    const [groupRow, playersRes] = await Promise.all([
+      db.prepare(`SELECT name FROM groups WHERE id = ?`).bind(row.group_id).first(),
+      db
+        .prepare(`SELECT * FROM match_players WHERE match_id = ? ORDER BY team ASC, slot ASC`)
+        .bind(matchId)
+        .all(),
+    ]);
+
+    const players = (playersRes.results || []).map((p) => ({
+      slot: Number(p.slot),
+      networkId: p.network_id,
+      playerName: p.player_name,
+      team: Number(p.team),
+      isWinner: Boolean(p.is_winner),
+      civType: p.civ_type,
+      civName: p.civ_name,
+      leaderType: p.leader_type,
+      leaderName: p.leader_name,
+      killsCount: Number(p.kills_count || 0),
+      deathsCount: Number(p.deaths_count || 0),
+      killStrength: Number(p.kill_strength || 0),
+      deathStrength: Number(p.death_strength || 0),
+      kdRatio: Number(p.kd_ratio || 0),
+      luxuriesUnique: Number(p.luxuries_unique || 0),
+      luxuriesTotal: Number(p.luxuries_total || 0),
+      finalScience: Number(p.final_science || 0),
+      finalCulture: Number(p.final_culture || 0),
+      finalFood: Number(p.final_food || 0),
+      finalProduction: Number(p.final_production || 0),
+      finalCities: Number(p.final_cities || 0),
+      finalPopulation: Number(p.final_population || 0),
+      finalScore: Number(p.final_score || 0),
+    }));
+
+    return jsonResponse(
+      {
+        ok: true,
+        match: {
+          id: row.id,
+          groupId: row.group_id,
+          groupName: groupRow?.name || row.group_id,
+          title: row.title,
+          startedAt: row.started_at,
+          endedAt: row.ended_at,
+          durationMinutes: Number(row.duration_minutes || 0),
+          totalTurns: Number(row.total_turns || 0),
+          mapScript: row.map_script || '',
+          gameSpeed: row.game_speed || '',
+          winningTeam:
+            row.winning_team === null || row.winning_team === undefined
+              ? null
+              : Number(row.winning_team),
+          victoryType: row.victory_type || 'gg',
+          mods: parseJsonSafe(row.mods_json, []),
+          turns: parseJsonSafe(row.turns_json, []),
+          curves: parseJsonSafe(row.curves_json, {}),
+          uploadedBy: row.uploaded_by || '',
+          notes: row.notes || '',
+          createdAt: row.created_at,
+          players,
+        },
+      },
+      200,
+      allowedOrigin,
+      { 'Cache-Control': 'public, max-age=30' }
+    );
+  }
+
+  // 6. POST /api/stats/matches（上传或更新一场群车战报）
+  if (normalizedPath === '/api/stats/matches' && request.method === 'POST') {
+    if (!allowedOrigin) {
+      return jsonResponse({ ok: false, error: '未授权的请求来源。' }, 403, null);
+    }
+    const auth = verifyStatsPasscode(request, env);
+    if (!auth.ok) {
+      return jsonResponse({ ok: false, error: auth.error }, auth.status, allowedOrigin);
+    }
+    const clientIp =
+      request.headers.get('CF-Connecting-IP') ||
+      request.headers.get('X-Forwarded-For') ||
+      'unknown';
+    if (isRateLimited(ipStatsWriteHistory, clientIp, STATS_WRITE_MAX_REQUESTS)) {
+      return jsonResponse(
+        { ok: false, error: '上传过于频繁，请稍等片刻再试。' },
+        429,
+        allowedOrigin
+      );
+    }
+    const contentLength = Number(request.headers.get('Content-Length') || '0');
+    if (contentLength > STATS_MAX_PAYLOAD_BYTES) {
+      return jsonResponse(
+        { ok: false, error: '战报体积超过 256KB 上限，请检查数据是否损坏。' },
+        413,
+        allowedOrigin
+      );
+    }
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ ok: false, error: '请求体不是合法 JSON。' }, 400, allowedOrigin);
+    }
+
+    const sanitized = sanitizeIncomingMatch(body);
+    if (!sanitized.ok) {
+      return jsonResponse({ ok: false, error: sanitized.error }, 400, allowedOrigin);
+    }
+    const m = sanitized.match;
+
+    // 确认所属群存在
+    const groupExists = await db
+      .prepare(`SELECT id FROM groups WHERE id = ?`)
+      .bind(m.groupId)
+      .first();
+    if (!groupExists) {
+      return jsonResponse(
+        { ok: false, error: '所选群分馆不存在，请先新建或刷新群列表。' },
+        400,
+        allowedOrigin
+      );
+    }
+
+    const stmts = [
+      db
+        .prepare(
+          `INSERT OR REPLACE INTO matches (
+            id, group_id, title, started_at, ended_at, duration_minutes, total_turns,
+            map_script, game_speed, winning_team, victory_type,
+            mods_json, turns_json, curves_json, uploaded_by, notes, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          m.id,
+          m.groupId,
+          m.title,
+          m.startedAt,
+          m.endedAt,
+          m.durationMinutes,
+          m.totalTurns,
+          m.mapScript,
+          m.gameSpeed,
+          m.winningTeam,
+          m.victoryType,
+          JSON.stringify(m.mods),
+          JSON.stringify(m.turns),
+          JSON.stringify(m.curves),
+          m.uploadedBy,
+          m.notes,
+          m.createdAt
+        ),
+      db.prepare(`DELETE FROM match_players WHERE match_id = ?`).bind(m.id),
+    ];
+
+    for (const p of m.players) {
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO match_players (
+              match_id, group_id, slot, network_id, player_name, team, is_winner,
+              civ_type, civ_name, leader_type, leader_name,
+              kills_count, deaths_count, kill_strength, death_strength, kd_ratio,
+              luxuries_unique, luxuries_total,
+              final_science, final_culture, final_food, final_production,
+              final_cities, final_population, final_score
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            m.id,
+            m.groupId,
+            p.slot,
+            p.networkId,
+            p.playerName,
+            p.team,
+            p.isWinner,
+            p.civType,
+            p.civName,
+            p.leaderType,
+            p.leaderName,
+            p.killsCount,
+            p.deathsCount,
+            p.killStrength,
+            p.deathStrength,
+            p.kdRatio,
+            p.luxuriesUnique,
+            p.luxuriesTotal,
+            p.finalScience,
+            p.finalCulture,
+            p.finalFood,
+            p.finalProduction,
+            p.finalCities,
+            p.finalPopulation,
+            p.finalScore
+          )
+      );
+    }
+
+    await db.batch(stmts);
+    return jsonResponse(
+      { ok: true, matchId: m.id, playerCount: m.players.length },
+      201,
+      allowedOrigin
+    );
+  }
+
+  // 7. DELETE /api/stats/matches/:id
+  if (matchDetailMatch && request.method === 'DELETE') {
+    if (!allowedOrigin) {
+      return jsonResponse({ ok: false, error: '未授权的请求来源。' }, 403, null);
+    }
+    const auth = verifyStatsPasscode(request, env);
+    if (!auth.ok) {
+      return jsonResponse({ ok: false, error: auth.error }, auth.status, allowedOrigin);
+    }
+    const matchId = matchDetailMatch[1];
+    await db.batch([
+      db.prepare(`DELETE FROM match_players WHERE match_id = ?`).bind(matchId),
+      db.prepare(`DELETE FROM matches WHERE id = ?`).bind(matchId),
+    ]);
+    return jsonResponse({ ok: true }, 200, allowedOrigin);
+  }
+
+  return jsonResponse({ ok: false, error: 'Not Found' }, 404, allowedOrigin);
+}
+
 export default {
   async fetch(request, env) {
     const allowedOrigin = resolveAllowedOrigin(request, env);
@@ -1453,8 +2491,9 @@ export default {
         status: 204,
         headers: {
           'Access-Control-Allow-Origin': allowedOrigin,
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Accept',
+          'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+          'Access-Control-Allow-Headers':
+            'Content-Type, Accept, X-Stats-Passcode',
           'Access-Control-Max-Age': '86400',
           Vary: 'Origin',
         },
@@ -1463,6 +2502,10 @@ export default {
 
     const url = new URL(request.url);
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (normalizedPath.startsWith('/api/stats/')) {
+      return handleStatsRoutes(request, env, allowedOrigin, url, normalizedPath);
+    }
 
     if (normalizedPath === '/api/steam-inspect') {
       if (request.method !== 'GET') {

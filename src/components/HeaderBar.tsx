@@ -2,6 +2,7 @@ import React from 'react';
 import { MOD_METADATA } from '../data/mod-metadata';
 import type { ThemeMode } from '../types/changelog';
 import {
+  BarChartIcon,
   BookOpenIcon,
   DownloadIcon,
   ExternalLinkIcon,
@@ -15,7 +16,7 @@ import {
   SunIcon,
 } from './Icons';
 
-export type AppSection = 'changelog' | 'blacklist';
+export type AppSection = 'changelog' | 'blacklist' | 'stats';
 
 interface HeaderBarProps {
   latestVersion: string;
@@ -55,6 +56,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onLogoutAdmin,
 }) => {
   const isBlacklistView = activeSection === 'blacklist';
+  const isStatsView = activeSection === 'stats';
+  const sectionSubtitle = isBlacklistView
+    ? '黑名单查房'
+    : isStatsView
+      ? '群车战绩'
+      : '更新日志';
 
   return (
     <header className="header-bar">
@@ -72,9 +79,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <span className="brand-title">{MOD_METADATA.name}</span>
           </button>
           <span className="brand-divider">/</span>
-          <span className="brand-subtitle">
-            {isBlacklistView ? '黑名单查房' : '更新日志'}
-          </span>
+          <span className="brand-subtitle">{sectionSubtitle}</span>
           <span className="version-pill-nav">{latestVersion}</span>
           {isAdmin && (
             <span
@@ -130,6 +135,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
           <button
             type="button"
+            className={`btn btn-stats-nav${isStatsView ? ' is-active' : ''}`}
+            onClick={() =>
+              onSelectSection(isStatsView ? 'changelog' : 'stats')
+            }
+            title="打开多群群车对局数据统计、KD 战损与科文粮锤曲线工作台"
+          >
+            <BarChartIcon size={15} />
+            <span className="hide-on-mobile">群车战绩</span>
+            <span className="nav-beta-pill hide-on-mobile">试验</span>
+          </button>
+
+          <button
+            type="button"
             className="btn"
             onClick={onOpenFeedback}
             title="提交 Bug 反馈、平衡增强建议或查看处理进度"
@@ -150,7 +168,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
           {isAdmin && (
             <>
-              {!isBlacklistView && (
+              {activeSection === 'changelog' && (
                 <>
                   <button
                     type="button"
