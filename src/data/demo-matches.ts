@@ -1,4 +1,262 @@
-import type { MatchDetailItem, StatsGroup } from '../types/match-stats';
+import type {
+  MapReplayCityEvent,
+  MapReplayCombatEvent,
+  MapReplayLuxury,
+  MapReplayTerritoryFrame,
+  MatchDetailItem,
+  MatchMapReplay,
+  StatsGroup,
+} from '../types/match-stats';
+
+/**
+ * 为模拟演示战报生成逼真的竖向大陆 2D 战术复盘地图（54×38 六边形底图 + 奢侈 + 坐城路线 + 领土演变 + 破城与 PVP 交火热点）
+ */
+function buildDemoVerticalContinentReplay(
+  playerCount: number,
+  maxTurn: number
+): MatchMapReplay {
+  const w = 54;
+  const h = 38;
+
+  // 确定性伪随机噪声，保证每次刷新演示地图一致
+  const hash = (x: number, y: number, salt: number) => {
+    const v = Math.sin(x * 12.9898 + y * 78.233 + salt * 37.719) * 43758.5453;
+    return v - Math.floor(v);
+  };
+
+  // 1. 生成竖向大陆地形网格
+  const cells: string[] = new Array<string>(w * h).fill('O');
+  for (let y = 0; y < h; y += 1) {
+    const edgeWaveL = Math.round(Math.sin(y * 0.34) * 2.2 + (hash(1, y, 3) - 0.5) * 2);
+    const edgeWaveR = Math.round(Math.cos(y * 0.29) * 2.2 + (hash(2, y, 5) - 0.5) * 2);
+    const leftEdge = 11 + edgeWaveL;
+    const rightEdge = 42 + edgeWaveR;
+    for (let x = 0; x < w; x += 1) {
+      const idx = y * w + x;
+      const inLat = y >= 2 && y <= h - 3;
+      const isLand = inLat && x >= leftEdge && x <= rightEdge;
+      if (!isLand) {
+        if (y === 0 || y === h - 1) {
+          cells[idx] = hash(x, y, 1) > 0.55 ? 'I' : 'O';
+        } else if (
+          inLat &&
+          (x === leftEdge - 1 || x === leftEdge - 2 || x === rightEdge + 1 || x === rightEdge + 2)
+        ) {
+          cells[idx] = 'C';
+        } else if (
+          (x === 5 || x === 6 || x === 47 || x === 48) &&
+          Math.abs(y - 19) < 7 &&
+          hash(x, y, 9) > 0.62
+        ) {
+          cells[idx] = 'C';
+        } else {
+          cells[idx] = 'O';
+        }
+        continue;
+      }
+
+      // 陆地按纬度与地形带划分
+      const n1 = hash(x, y, 11);
+      const n2 = hash(x, y, 23);
+      if (y <= 3 || y >= h - 4) {
+        cells[idx] = n1 > 0.65 ? 't' : 'T';
+      } else if (
+        Math.abs(x - 26.5) < 2.2 &&
+        Math.abs(y - 19) > 3 &&
+        Math.abs(y - 19) < 11 &&
+        n1 > 0.62
+      ) {
+        cells[idx] = 'M';
+      } else if (Math.abs(y - 19) < 4 && n1 > 0.68) {
+        cells[idx] = n2 > 0.5 ? 'J' : 'P';
+      } else if (Math.abs(y - 11) < 3 && x > 28 && n1 > 0.62) {
+        cells[idx] = n2 > 0.5 ? 'd' : 'D';
+      } else if (n1 > 0.78) {
+        cells[idx] = 'F';
+      } else if (n1 > 0.64) {
+        cells[idx] = n2 > 0.5 ? 'g' : 'p';
+      } else if (n1 < 0.06) {
+        cells[idx] = 'Z';
+      } else {
+        cells[idx] = n2 > 0.45 ? 'G' : 'P';
+      }
+    }
+  }
+  // 2 处自然奇观
+  cells[27 * w + 21] = 'W';
+  cells[11 * w + 33] = 'W';
+
+  // RLE 编码
+  let rle = '';
+  let prev = cells[0];
+  let run = 1;
+  for (let i = 1; i < cells.length; i += 1) {
+    if (cells[i] === prev) {
+      run += 1;
+    } else {
+      rle += run > 1 ? `${prev}${run}` : prev;
+      prev = cells[i];
+      run = 1;
+    }
+  }
+  rle += run > 1 ? `${prev}${run}` : prev;
+
+  // 2. 奢侈资源分布
+  const luxNames = [
+    '玉石',
+    '丝绸',
+    '香料',
+    '象牙',
+    '钻石',
+    '葡萄酒',
+    '茶叶',
+    '水银',
+    '琥珀',
+    '棉花',
+  ];
+  const lux: MapReplayLuxury[] = [];
+  for (let y = 5; y <= h - 6; y += 3) {
+    for (let x = 14; x <= 39; x += 5) {
+      const code = cells[y * w + x];
+      if (code !== 'O' && code !== 'C' && code !== 'M' && hash(x, y, 41) > 0.45) {
+        lux.push({
+          x,
+          y,
+          n: luxNames[(x + y) % luxNames.length],
+        });
+      }
+    }
+  }
+
+  // 3. 队 1（北半大陆）vs 队 2（南半大陆）出生点与坐城路线
+  const presets8 = [
+    { s: 1, x: 24, y: 23, cap: '佩拉', exp: [[26, 21, '安菲波利斯', 18], [21, 22, '阿盖', 32], [29, 22, '皮德纳', 46]] },
+    { s: 2, x: 18, y: 29, cap: '巴比伦', exp: [[15, 26, '尼普尔', 16], [22, 28, '西帕尔', 30], [18, 32, '博尔西帕', 44]] },
+    { s: 3, x: 33, y: 24, cap: '特诺奇蒂特兰', exp: [[36, 22, '特斯科科', 20], [31, 27, '特拉科潘', 34], [38, 26, '阿茨卡波特萨尔科', 48]] },
+    { s: 4, x: 30, y: 31, cap: '君士坦丁堡', exp: [[26, 32, '尼西亚', 19], [35, 31, '阿德里安堡', 35]] },
+    { s: 5, x: 25, y: 15, cap: '布达', exp: [[28, 17, '埃斯泰尔戈姆', 18], [21, 16, '杰尔', 31], [24, 12, '佩奇', 45]] },
+    { s: 6, x: 18, y: 10, cap: '圣彼得堡', exp: [[15, 13, '莫斯科', 17], [21, 8, '诺夫哥罗德', 32], [15, 7, '喀山', 46]] },
+    { s: 7, x: 34, y: 14, cap: '巴黎', exp: [[37, 16, '里昂', 21], [32, 10, '鲁昂', 34], [38, 11, '波尔多', 47]] },
+    { s: 8, x: 29, y: 7, cap: '罗马', exp: [[25, 6, '奥斯蒂亚', 19], [34, 6, '安提乌姆', 36]] },
+  ] as const;
+
+  const activePresets = presets8.slice(0, playerCount);
+  const spawns = activePresets.map((p) => ({ s: p.s, x: p.x, y: p.y }));
+  const cities: MapReplayCityEvent[] = [];
+
+  for (const p of activePresets) {
+    cities.push({ t: 1, k: 'f', s: p.s, x: p.x, y: p.y, n: p.cap, cap: true });
+    for (const [ex, ey, ename, et] of p.exp) {
+      if (et <= maxTurn) {
+        cities.push({ t: et, k: 'f', s: p.s, x: ex, y: ey, n: ename });
+      }
+    }
+  }
+  // T62 前线破城易主高潮事件
+  if (maxTurn >= 62 && playerCount >= 5) {
+    cities.push({
+      t: 62,
+      k: 'c',
+      s: 1,
+      from: 5,
+      x: 28,
+      y: 17,
+      n: '埃斯泰尔戈姆',
+    });
+  }
+  cities.sort((a, b) => a.t - b.t);
+
+  // 4. 按回合演进生成领土扩张 Diff 帧（每 10 回合扩散）
+  const sampleTurns: number[] = [];
+  for (let t = 1; t <= maxTurn; t = t === 1 ? 10 : t + 10) {
+    sampleTurns.push(t);
+  }
+  if (sampleTurns[sampleTurns.length - 1] !== maxTurn) {
+    sampleTurns.push(maxTurn);
+  }
+
+  const prevOwner = new Uint8Array(w * h);
+  const frames: MapReplayTerritoryFrame[] = [];
+  for (const t of sampleTurns) {
+    const curOwner = new Uint8Array(w * h);
+    const liveCitiesAtT = new Map<string, { x: number; y: number; s: number; age: number }>();
+    for (const c of cities) {
+      if (c.t > t) break;
+      const key = `${c.x},${c.y}`;
+      if (c.k === 'f') {
+        liveCitiesAtT.set(key, { x: c.x, y: c.y, s: c.s, age: t - c.t });
+      } else if (c.k === 'c') {
+        const old = liveCitiesAtT.get(key);
+        liveCitiesAtT.set(key, {
+          x: c.x,
+          y: c.y,
+          s: c.s,
+          age: old ? old.age : 15,
+        });
+      }
+    }
+
+    for (const c of liveCitiesAtT.values()) {
+      const radius = c.age < 10 ? 1.6 : c.age < 28 ? 2.4 : 3.2;
+      const rInt = Math.ceil(radius);
+      for (let dy = -rInt; dy <= rInt; dy += 1) {
+        for (let dx = -rInt; dx <= rInt; dx += 1) {
+          const nx = c.x + dx;
+          const ny = c.y + dy;
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+          const dist = Math.hypot(dx, dy * 0.92);
+          if (dist <= radius && cells[ny * w + nx] !== 'O') {
+            const idx = ny * w + nx;
+            if (curOwner[idx] === 0 || dist < 1.7) {
+              curOwner[idx] = c.s;
+            }
+          }
+        }
+      }
+    }
+
+    const diff: number[] = [];
+    for (let idx = 0; idx < w * h; idx += 1) {
+      if (curOwner[idx] !== prevOwner[idx]) {
+        prevOwner[idx] = curOwner[idx];
+        diff.push(idx, curOwner[idx]);
+      }
+    }
+    frames.push({ t, d: diff });
+  }
+
+  // 5. 生成中路与东西翼 PVP 交火与阵亡热点
+  const combats: MapReplayCombatEvent[] = [];
+  const battleSeeds: Array<[number, number, number, number, number, number, number, number, number]> = [
+    [34, 25, 19, 25, 21, 1, 5, 42, 0],
+    [36, 26, 18, 25, 20, 1, 5, 46, 5],
+    [38, 26, 19, 26, 18, 5, 1, 45, 0],
+    [42, 27, 18, 26, 20, 1, 5, 50, 5],
+    [45, 34, 19, 34, 21, 3, 7, 48, 7],
+    [47, 35, 18, 35, 20, 3, 7, 52, 0],
+    [49, 27, 18, 27, 19, 1, 5, 54, 5],
+    [51, 28, 18, 27, 19, 1, 5, 56, 0],
+    [53, 28, 17, 27, 19, 1, 5, 58, 5],
+    [55, 28, 17, 29, 19, 1, 5, 60, 1],
+    [57, 27, 17, 27, 19, 1, 5, 62, 5],
+    [59, 28, 17, 28, 19, 1, 5, 64, 5],
+    [61, 28, 17, 27, 18, 1, 5, 66, 5],
+    [64, 34, 17, 35, 19, 3, 7, 62, 7],
+    [67, 26, 16, 27, 17, 1, 5, 65, 5],
+    [70, 25, 16, 26, 17, 1, 5, 68, 0],
+    [73, 25, 15, 26, 17, 1, 5, 70, 5],
+    [76, 33, 15, 34, 17, 3, 7, 68, 7],
+    [80, 25, 15, 25, 16, 2, 5, 74, 5],
+    [84, 24, 15, 25, 16, 1, 5, 76, 5],
+  ];
+  for (const [t, x, y, ax, ay, a, d, str, kill] of battleSeeds) {
+    if (t <= maxTurn && a <= playerCount && d <= playerCount) {
+      combats.push({ t, x, y, ax, ay, a, d, str, kill: kill || undefined });
+    }
+  }
+
+  return { w, h, t: rle, lux, spawns, cities, frames, combats };
+}
 
 /**
  * 演示体验用多群车队战报（仅当用户手动点击「体验模拟群车数据」或在未绑定 D1 时供预览，绝不污染真实云端数据库）
@@ -60,6 +318,7 @@ export const DEMO_MATCH_DETAILS: MatchDetailItem[] = [
     uploadedBy: '蛋壳（演示）',
     notes: '【模拟示例战报】队 1 马其顿前排 T55 突破防线，后排巴比伦 T80 工业爆发，T90 队 2 公屏 GG。',
     turns: TURNS_90,
+    replay: buildDemoVerticalContinentReplay(8, 90),
     curves: {
       '1': {
         sci: [2, 8, 16, 28, 46, 72, 108, 152, 204, 248],
@@ -342,6 +601,7 @@ export const DEMO_MATCH_DETAILS: MatchDetailItem[] = [
     uploadedBy: '蛋壳（演示）',
     notes: '【模拟示例战报】队 2 阿兹特克半价蹴球场全图拉满宜居，T65 骑士潮压垮队 1 侧翼。',
     turns: TURNS_75,
+    replay: buildDemoVerticalContinentReplay(6, 75),
     curves: {
       '1': {
         sci: [2, 8, 16, 30, 50, 78, 114, 152, 168],

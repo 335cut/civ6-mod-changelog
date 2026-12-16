@@ -36,6 +36,67 @@ export interface PlayerCurveSeries {
   prod: number[];
 }
 
+/** 2D 战术复盘地图：城市建城/攻占/烧城事件 */
+export interface MapReplayCityEvent {
+  /** 事件回合 */
+  t: number;
+  /** f=坐城, c=攻占易主, r=摧毁烧城 */
+  k: 'f' | 'c' | 'r';
+  /** 归属玩家 1-based 槽位 */
+  s: number;
+  x: number;
+  y: number;
+  /** 城市名 */
+  n: string;
+  /** 是否为首都 */
+  cap?: boolean;
+  /** 原归属槽位（攻占时） */
+  from?: number;
+}
+
+/** 2D 战术复盘地图：主要文明间 PVP 战斗与阵亡点 */
+export interface MapReplayCombatEvent {
+  t: number;
+  x: number;
+  y: number;
+  ax?: number;
+  ay?: number;
+  /** 进攻方 1-based 槽位 */
+  a: number;
+  /** 防守方 1-based 槽位 */
+  d: number;
+  /** 战斗力权重 */
+  str: number;
+  /** 阵亡方 1-based 槽位（0 或省略表示无阵亡） */
+  kill?: number;
+}
+
+/** 2D 战术复盘地图：奢侈资源地块坐标 */
+export interface MapReplayLuxury {
+  x: number;
+  y: number;
+  n: string;
+}
+
+/** 2D 战术复盘地图：领土归属增量帧（仅存变化地块 [plotIndex, ownerSlot, ...]） */
+export interface MapReplayTerritoryFrame {
+  t: number;
+  d: number[];
+}
+
+/** 2D 战术复盘地图（一期完整数据：底图 + 出生点 + 奢侈 + 城池路线 + 领土演变 + PVP 战斗热点） */
+export interface MatchMapReplay {
+  w: number;
+  h: number;
+  /** RLE 行程压缩地形编码（行优先 y=0..h-1, x=0..w-1） */
+  t: string;
+  lux: MapReplayLuxury[];
+  spawns: Array<{ s: number; x: number; y: number }>;
+  cities: MapReplayCityEvent[];
+  frames: MapReplayTerritoryFrame[];
+  combats: MapReplayCombatEvent[];
+}
+
 export interface MatchPlayerRecord {
   slot: number;
   networkId: string;
@@ -85,6 +146,7 @@ export interface MatchSummaryItem {
 export interface MatchDetailItem extends MatchSummaryItem {
   turns: number[];
   curves: Record<string, PlayerCurveSeries>;
+  replay?: MatchMapReplay | null;
   createdAt?: string;
 }
 
@@ -149,5 +211,6 @@ export interface ParsedModMatchPayload {
   mods: MatchModItem[];
   turns: number[];
   curves: Record<string, PlayerCurveSeries>;
+  replay?: MatchMapReplay | null;
   players: MatchPlayerRecord[];
 }

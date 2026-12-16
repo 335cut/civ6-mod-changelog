@@ -1444,7 +1444,7 @@ async function handleCreateFeedback(request, env, allowedOrigin) {
 
 /* ==================== 群车数据统计（Cloudflare D1 云端引擎） ==================== */
 
-const STATS_MAX_PAYLOAD_BYTES = 262_144; // 256 KB
+const STATS_MAX_PAYLOAD_BYTES = 524_288; // 512 KB（含 2D 战术复盘地图与 PVP 战斗热点）
 const STATS_WRITE_MAX_REQUESTS = 12;
 const ipStatsWriteHistory = new Map();
 let statsSchemaInitialized = false;
@@ -1776,6 +1776,96 @@ function sanitizeIncomingMatch(body) {
     }
   }
 
+  // 清洗可选的 2D 战术复盘地图（一期：底图 + 奢侈 + 出生点 + 坐城攻城路线 + 领土增量帧 + PVP 交火点）
+  let replay = null;
+  if (body.replay && typeof body.replay === 'object' && !Array.isArray(body.replay)) {
+    const rr = body.replay;
+    const w = toSafeNum(rr.w, 0, 200, 0);
+    const h = toSafeNum(rr.h, 0, 200, 0);
+    const terrainStr =
+      typeof rr.t === 'string'
+        ? rr.t.replace(/[^A-Za-z0-9]/g, '').slice(0, 24_000)
+        : '';
+    if (w >= 8 && h >= 8 && terrainStr.length > 0) {
+      const maxIdx = w * h - 1;
+      const lux = (Array.isArray(rr.lux) ? rr.lux : [])
+        .slice(0, 240)
+        .map((item) => ({
+          x: toSafeNum(item?.x, 0, w - 1, 0),
+          y: toSafeNum(item?.y, 0, h - 1, 0),
+          n: sanitizeText(String(item?.n ?? ''), 32) || '奢侈',
+        }));
+
+      const spawns = (Array.isArray(rr.spawns) ? rr.spawns : [])
+        .slice(0, 24)
+        .map((item) => ({
+          s: toSafeNum(item?.s, 1, 64, 0),
+          x: toSafeNum(item?.x, 0, w - 1, 0),
+          y: toSafeNum(item?.y, 0, h - 1, 0),
+        }));
+
+      const cities = (Array.isArray(rr.cities) ? rr.cities : [])
+        .slice(0, 360)
+        .map((item) => {
+          const kind =
+            item?.k === 'c' || item?.k === 'r' ? item.k : 'f';
+          const out = {
+            t: toSafeNum(item?.t, 1, 1500, 0),
+            k: kind,
+            s: toSafeNum(item?.s, 1, 64, 0),
+            x: toSafeNum(item?.x, 0, w - 1, 0),
+            y: toSafeNum(item?.y, 0, h - 1, 0),
+            n: sanitizeText(String(item?.n ?? ''), 40) || '城市',
+          };
+          if (item?.cap) out.cap = true;
+          if (kind === 'c' && Number(item?.from) > 0) {
+            out.from = toSafeNum(item.from, 1, 64, 0);
+          }
+          return out;
+        });
+
+      let totalDiffPairs = 0;
+      const frames = [];
+      for (const fr of (Array.isArray(rr.frames) ? rr.frames : []).slice(0, 80)) {
+        const rawD = Array.isArray(fr?.d) ? fr.d : [];
+        const cleanD = [];
+        for (let di = 0; di + 1 < rawD.length && totalDiffPairs < 24_000; di += 2) {
+          const idx = toSafeNum(rawD[di], 0, maxIdx, 0);
+          const owner = toSafeNum(rawD[di + 1], 0, 64, 0);
+          cleanD.push(idx, owner);
+          totalDiffPairs += 1;
+        }
+        frames.push({
+          t: toSafeNum(fr?.t, 1, 1500, 0),
+          d: cleanD,
+        });
+      }
+
+      const combats = (Array.isArray(rr.combats) ? rr.combats : [])
+        .slice(0, 600)
+        .map((item) => {
+          const out = {
+            t: toSafeNum(item?.t, 1, 1500, 0),
+            x: toSafeNum(item?.x, 0, w - 1, 0),
+            y: toSafeNum(item?.y, 0, h - 1, 0),
+            a: toSafeNum(item?.a, 1, 64, 0),
+            d: toSafeNum(item?.d, 1, 64, 0),
+            str: toSafeNum(item?.str, 0, 999, 0),
+          };
+          if (item?.ax !== undefined && item?.ay !== undefined) {
+            out.ax = toSafeNum(item.ax, 0, w - 1, 0);
+            out.ay = toSafeNum(item.ay, 0, h - 1, 0);
+          }
+          if (Number(item?.kill) > 0) {
+            out.kill = toSafeNum(item.kill, 1, 64, 0);
+          }
+          return out;
+        });
+
+      replay = { w, h, t: terrainStr, lux, spawns, cities, frames, combats };
+    }
+  }
+
   return {
     ok: true,
     match: {
@@ -1793,6 +1883,7 @@ function sanitizeIncomingMatch(body) {
       mods,
       turns,
       curves,
+      replay,
       uploadedBy,
       notes,
       createdAt: nowIso,
@@ -2288,6 +2379,16 @@ async function handleStatsRoutes(request, env, allowedOrigin, url, normalizedPat
       finalScore: Number(p.final_score || 0),
     }));
 
+    const rawStoredCurves = parseJsonSafe(row.curves_json, {});
+    const isWrappedV2 =
+      rawStoredCurves &&
+      typeof rawStoredCurves === 'object' &&
+      rawStoredCurves._v === 2;
+    const unpackedCurves = isWrappedV2
+      ? rawStoredCurves.curves || {}
+      : rawStoredCurves;
+    const unpackedReplay = isWrappedV2 ? rawStoredCurves.replay || null : null;
+
     return jsonResponse(
       {
         ok: true,
@@ -2309,7 +2410,8 @@ async function handleStatsRoutes(request, env, allowedOrigin, url, normalizedPat
           victoryType: row.victory_type || 'gg',
           mods: parseJsonSafe(row.mods_json, []),
           turns: parseJsonSafe(row.turns_json, []),
-          curves: parseJsonSafe(row.curves_json, {}),
+          curves: unpackedCurves,
+          replay: unpackedReplay,
           uploadedBy: row.uploaded_by || '',
           notes: row.notes || '',
           createdAt: row.created_at,
@@ -2345,7 +2447,7 @@ async function handleStatsRoutes(request, env, allowedOrigin, url, normalizedPat
     const contentLength = Number(request.headers.get('Content-Length') || '0');
     if (contentLength > STATS_MAX_PAYLOAD_BYTES) {
       return jsonResponse(
-        { ok: false, error: '战报体积超过 256KB 上限，请检查数据是否损坏。' },
+        { ok: false, error: '战报体积超过 512KB 上限，请检查数据是否损坏。' },
         413,
         allowedOrigin
       );
@@ -2400,7 +2502,11 @@ async function handleStatsRoutes(request, env, allowedOrigin, url, normalizedPat
           m.victoryType,
           JSON.stringify(m.mods),
           JSON.stringify(m.turns),
-          JSON.stringify(m.curves),
+          JSON.stringify(
+            m.replay
+              ? { _v: 2, curves: m.curves, replay: m.replay }
+              : m.curves
+          ),
           m.uploadedBy,
           m.notes,
           m.createdAt

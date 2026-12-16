@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { SAMPLE_MOD_EXPORT_TEXT } from '../data/demo-matches';
 import type {
   MatchDetailItem,
   ParsedModMatchPayload,
@@ -21,7 +20,6 @@ import {
   CloseIcon,
   CopyIcon,
   PlusIcon,
-  SparklesIcon,
   UploadIcon,
 } from './Icons';
 
@@ -383,17 +381,6 @@ export const MatchUploadModal: React.FC<MatchUploadModalProps> = ({
                     <UploadIcon size={12} />
                     <span>读取 Lua.log</span>
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => {
-                      setLogMatches([]);
-                      applyRawMatchPayload(SAMPLE_MOD_EXPORT_TEXT);
-                    }}
-                  >
-                    <SparklesIcon size={13} />
-                    <span>示例测试</span>
-                  </button>
                 </div>
               </div>
 
@@ -472,6 +459,9 @@ export const MatchUploadModal: React.FC<MatchUploadModalProps> = ({
                   <strong>T{parsedData.totalTurns}</strong> 回合 ·{' '}
                   <strong>{parsedData.turns.length}</strong> 个曲线采样点 ·{' '}
                   <strong>{parsedData.mods.length}</strong> 个社区 Mod
+                  {parsedData.replay
+                    ? ` · 含 2D 复盘地图（${parsedData.replay.w}×${parsedData.replay.h}）`
+                    : ''}
                   {parsedData.mapScript ? ` · 地图：${parsedData.mapScript}` : ''}
                 </div>
               )}

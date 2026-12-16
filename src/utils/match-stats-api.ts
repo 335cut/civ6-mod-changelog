@@ -1,6 +1,11 @@
 import type {
   LeaderLeaderboardItem,
+  MapReplayCityEvent,
+  MapReplayCombatEvent,
+  MapReplayLuxury,
+  MapReplayTerritoryFrame,
   MatchDetailItem,
+  MatchMapReplay,
   MatchModItem,
   MatchPlayerRecord,
   MatchSummaryItem,
@@ -465,6 +470,125 @@ export function parseModExportPayload(rawText: string): {
     String(raw.title ?? '').trim() ||
     `${formatLabel} ${mapScript || '联机群车'}（T${totalTurns}）`;
 
+  // 解析可选的 2D 战术复盘地图数据
+  let replay: MatchMapReplay | null = null;
+  if (raw.replay && typeof raw.replay === 'object' && !Array.isArray(raw.replay)) {
+    const rr = raw.replay as Record<string, unknown>;
+    const w = safeNum(rr.w, 0, 0);
+    const h = safeNum(rr.h, 0, 0);
+    const tStr =
+      typeof rr.t === 'string'
+        ? rr.t.replace(/[^A-Za-z0-9]/g, '').slice(0, 24_000)
+        : '';
+    if (w >= 8 && h >= 8 && tStr.length > 0) {
+      const maxIdx = w * h - 1;
+      const lux: MapReplayLuxury[] = (Array.isArray(rr.lux) ? rr.lux : [])
+        .slice(0, 240)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<
+            string,
+            unknown
+          >;
+          return {
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+            n: String(obj.n ?? '').trim().slice(0, 32) || '奢侈',
+          };
+        });
+
+      const spawns = (Array.isArray(rr.spawns) ? rr.spawns : [])
+        .slice(0, 24)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<
+            string,
+            unknown
+          >;
+          return {
+            s: Math.max(1, safeNum(obj.s, 1, 0)),
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+          };
+        });
+
+      const cities: MapReplayCityEvent[] = (
+        Array.isArray(rr.cities) ? rr.cities : []
+      )
+        .slice(0, 360)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<
+            string,
+            unknown
+          >;
+          const k: 'f' | 'c' | 'r' =
+            obj.k === 'c' || obj.k === 'r' ? obj.k : 'f';
+          const out: MapReplayCityEvent = {
+            t: Math.max(1, safeNum(obj.t, 1, 0)),
+            k,
+            s: Math.max(1, safeNum(obj.s, 1, 0)),
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+            n: String(obj.n ?? '').trim().slice(0, 40) || '城市',
+          };
+          if (obj.cap) out.cap = true;
+          if (k === 'c' && Number(obj.from) > 0) {
+            out.from = Math.max(1, safeNum(obj.from, 1, 0));
+          }
+          return out;
+        });
+
+      const frames: MapReplayTerritoryFrame[] = (
+        Array.isArray(rr.frames) ? rr.frames : []
+      )
+        .slice(0, 80)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<
+            string,
+            unknown
+          >;
+          const rawD = Array.isArray(obj.d) ? obj.d : [];
+          const d: number[] = [];
+          for (let di = 0; di + 1 < rawD.length; di += 2) {
+            const idx = Math.max(0, Math.min(maxIdx, safeNum(rawD[di], 0, 0)));
+            const owner = Math.max(0, safeNum(rawD[di + 1], 0, 0));
+            d.push(idx, owner);
+          }
+          return {
+            t: Math.max(1, safeNum(obj.t, 1, 0)),
+            d,
+          };
+        });
+
+      const combats: MapReplayCombatEvent[] = (
+        Array.isArray(rr.combats) ? rr.combats : []
+      )
+        .slice(0, 600)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<
+            string,
+            unknown
+          >;
+          const out: MapReplayCombatEvent = {
+            t: Math.max(1, safeNum(obj.t, 1, 0)),
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+            a: Math.max(1, safeNum(obj.a, 1, 0)),
+            d: Math.max(1, safeNum(obj.d, 1, 0)),
+            str: Math.max(0, safeNum(obj.str, 0, 0)),
+          };
+          if (obj.ax !== undefined && obj.ay !== undefined) {
+            out.ax = Math.max(0, Math.min(w - 1, safeNum(obj.ax, 0, 0)));
+            out.ay = Math.max(0, Math.min(h - 1, safeNum(obj.ay, 0, 0)));
+          }
+          if (Number(obj.kill) > 0) {
+            out.kill = Math.max(1, safeNum(obj.kill, 1, 0));
+          }
+          return out;
+        });
+
+      replay = { w, h, t: tStr, lux, spawns, cities, frames, combats };
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -481,6 +605,7 @@ export function parseModExportPayload(rawText: string): {
       mods,
       turns,
       curves,
+      replay,
       players,
     },
   };

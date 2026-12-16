@@ -12,6 +12,7 @@ import {
   ShieldAlertIcon,
   TrashIcon,
 } from './Icons';
+import { TacticalMapReplay } from './TacticalMapReplay';
 import { YieldCurvesChart } from './YieldCurvesChart';
 
 interface MatchDetailViewProps {
@@ -93,6 +94,29 @@ export const MatchDetailView: React.FC<MatchDetailViewProps> = ({
             </button>
           )}
         </div>
+      </div>
+
+      {/* 2D 战术复盘地图（一期：高清六边形底图 / 出生点与奢侈 / 领土扩张回放 / 坐城攻城路线 / PVP 交火热点） */}
+      <div className="bl-panel-card">
+        <div className="bl-panel-head">
+          <div>
+            <h3 className="bl-panel-title">2D 战术复盘地图（领土演变 · 坐城路线 · PVP 交火热点）</h3>
+            <p className="bl-panel-sub">
+              拖动时间轴回放全场领土扩张、出生点与奢侈分布、城池开拓/易主路线，以及主要文明间 PVP 战斗热力与进攻箭头。
+            </p>
+          </div>
+        </div>
+        {match.replay ? (
+          <TacticalMapReplay
+            replay={match.replay}
+            players={match.players}
+            totalTurns={match.totalTurns}
+          />
+        ) : (
+          <div className="stats-chart-empty">
+            本场历史战报未附带地图回放数据；使用新版整合包（按 Ctrl+Shift+T 导出或拖入 Lua.log）即可自动生成完整 2D 战术复盘地图。
+          </div>
+        )}
       </div>
 
       {/* 交互式科/文/粮/锤回合增长折线图 */}
