@@ -296,7 +296,7 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
                 Mod 一键查房 · LAN 五重防套皮侦察
               </span>
             </div>
-            <h1 className="bl-hero-title">联机黑名单与防套皮照妖镜</h1>
+            <h1 className="bl-hero-title">联机黑名单与防套皮STEAMID</h1>
             <p className="bl-hero-desc">
               支持通过 <strong>New Team PVP Balanced CN</strong>{' '}
               准备房间或局内按钮一键核验全房玩家，自动比对官方黑名单并针对<strong>局域网（LAN）套皮风险</strong>侦察同房撞号、无正版 ID、模拟器默认号以及 Steam 实时真身昵称/正在游玩的游戏状态。
