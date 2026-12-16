@@ -103,6 +103,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               本地已修改
             </span>
           )}
+          <button
+            type="button"
+            className="btn btn-icon mobile-theme-btn"
+            onClick={onToggleTheme}
+            aria-label={theme === 'light' ? '切换为深色主题' : '切换为浅色主题'}
+            title={theme === 'light' ? '切换为深色主题' : '切换为浅色主题'}
+          >
+            {theme === 'light' ? <MoonIcon /> : <SunIcon />}
+          </button>
         </div>
 
         <div className="header-actions">
@@ -114,7 +123,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             title="前往 Steam 创意工坊订阅本整合包"
           >
             <SteamIcon size={15} />
-            <span className="hide-on-mobile">Steam 订阅</span>
+            <span className="nav-label-short">Steam</span>
+            <span className="hide-on-mobile"> 订阅</span>
             <ExternalLinkIcon size={12} className="hide-on-mobile" />
           </a>
 
@@ -127,7 +137,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             title="打开联机黑名单与整房 SteamID 查房分析工作台"
           >
             <ShieldAlertIcon size={15} />
-            <span className="hide-on-mobile">黑名单查房</span>
+            <span>
+              黑名单<span className="hide-on-mobile">查房</span>
+            </span>
             {blacklistCount > 0 && (
               <span className="nav-count-pill">{blacklistCount}</span>
             )}
@@ -142,7 +154,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             title="打开多群群车对局数据统计、KD 战损与科文粮锤曲线工作台"
           >
             <BarChartIcon size={15} />
-            <span className="hide-on-mobile">群车战绩</span>
+            <span>
+              群车<span className="hide-on-mobile">战绩</span>
+            </span>
             <span className="nav-beta-pill hide-on-mobile">试验</span>
           </button>
 
@@ -153,7 +167,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             title="提交 Bug 反馈、平衡增强建议或查看处理进度"
           >
             <MessageSquareIcon />
-            <span className="hide-on-mobile">反馈建议</span>
+            <span>
+              反馈<span className="hide-on-mobile">建议</span>
+            </span>
           </button>
 
           <button
@@ -163,7 +179,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             title="查看百科外 20 条隐藏机制与建房地图须知"
           >
             <BookOpenIcon />
-            <span className="hide-on-mobile">隐藏机制</span>
+            <span>
+              机制<span className="hide-on-mobile">速查</span>
+            </span>
           </button>
 
           {isAdmin && (
@@ -205,7 +223,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
           <button
             type="button"
-            className="btn btn-icon"
+            className="btn btn-icon desktop-theme-btn"
             onClick={onToggleTheme}
             aria-label={theme === 'light' ? '切换为深色主题' : '切换为浅色主题'}
             title={theme === 'light' ? '切换为深色主题' : '切换为浅色主题'}

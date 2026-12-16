@@ -122,7 +122,10 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<BlacklistTagId | 'all'>('all');
-  const [rosterViewMode, setRosterViewMode] = useState<'table' | 'grid'>('table');
+  // 手机端默认启用无横向滚动的卡片视图，桌面端默认紧凑表格视图
+  const [rosterViewMode, setRosterViewMode] = useState<'table' | 'grid'>(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 768 ? 'grid' : 'table'
+  );
   const [rosterPageSize, setRosterPageSize] = useState<10 | 20>(10);
   const [rosterPage, setRosterPage] = useState<number>(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);

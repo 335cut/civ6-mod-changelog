@@ -340,7 +340,7 @@ export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
             );
           })}
 
-          {/* 隐形鼠标捕捉列（按最近采样回合响应悬停） */}
+          {/* 隐形鼠标与移动端触控捕捉列（支持悬停与手机点击查看任意回合全员数值） */}
           {turns.map((turn, idx) => {
             const colW = plotW / Math.max(1, turns.length);
             const rx = Math.max(PAD_L, xAt(idx) - colW / 2);
@@ -353,6 +353,8 @@ export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
                 height={plotH}
                 fill="transparent"
                 onMouseEnter={() => setHoverIndex(idx)}
+                onClick={() => setHoverIndex(idx)}
+                onTouchStart={() => setHoverIndex(idx)}
               />
             );
           })}

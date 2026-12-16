@@ -1347,6 +1347,41 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
     dragStartRef.current = null;
   };
 
+  // 移动端单指触摸交互：支持点选查看六边形侦察详情，放大后支持单指拖动平移地图
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    setHoverHex(resolveHexAtPointer(touch.clientX, touch.clientY));
+    if (zoom > 1) {
+      setIsDragging(true);
+      dragStartRef.current = {
+        mx: touch.clientX,
+        my: touch.clientY,
+        px: pan.x,
+        py: pan.y,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    if (isDragging && dragStartRef.current && canvasRef.current) {
+      e.preventDefault();
+      const rect = canvasRef.current.getBoundingClientRect();
+      const scaleX = layout.width / rect.width;
+      const scaleY = layout.height / rect.height;
+      const dx = (touch.clientX - dragStartRef.current.mx) * scaleX;
+      const dy = (touch.clientY - dragStartRef.current.my) * scaleY;
+      const maxPanX = (layout.width * (zoom - 1)) / 2;
+      const maxPanY = (layout.height * (zoom - 1)) / 2;
+      setPan({
+        x: Math.max(-maxPanX, Math.min(maxPanX, dragStartRef.current.px + dx)),
+        y: Math.max(-maxPanY, Math.min(maxPanY, dragStartRef.current.py + dy)),
+      });
+    }
+  };
+
   const toggleFullscreen = async () => {
     try {
       if (document.fullscreenElement === shellRef.current) {
@@ -1639,6 +1674,9 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
               stopDragging();
               setHoverHex(null);
             }}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={stopDragging}
           />
 
           {/* 底部悬停地块侦察条 */}
@@ -1715,7 +1753,7 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
               </>
             ) : (
               <span className="civgg-inspector-tip">
-                滚轮缩放 · 放大后左键拖拽平移 · 点右侧任意玩家切换真实战争迷雾视角（反开图侦察）
+                滚轮或 +/− 缩放 · 放大后拖拽平移 · 点击玩家切换战争迷雾与帝国体检
               </span>
             )}
           </div>

@@ -180,6 +180,11 @@ button {
   padding: 0;
 }
 
+.mobile-theme-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
 /* ==================== 通用按钮 ==================== */
 
 .btn {
@@ -2480,9 +2485,15 @@ button {
 }
 
 .bl-demo-banner > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: block;
+  line-height: 1.55;
+  flex: 1 1 220px;
+}
+
+.bl-demo-banner > span svg {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 5px;
 }
 
 .bl-report-header {
@@ -5783,8 +5794,16 @@ button {
 
 @media (max-width: 960px) {
   .main-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
+  }
+
+  .main-layout > *,
+  .content-column,
+  .filter-panel,
+  .release-card {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .sidebar {
@@ -5801,23 +5820,102 @@ button {
   }
 }
 
+/* 移动端丝滑滚动兜底 */
+.stats-table-wrap,
+.stats-wgp-scroll-box {
+  -webkit-overflow-scrolling: touch;
+}
+
+.civgg-canvas {
+  touch-action: pan-y;
+}
+
+.civgg-canvas.is-grabbable,
+.civgg-canvas.is-grabbing {
+  touch-action: none;
+}
+
 @media (max-width: 680px) {
-  .container {
-    padding: 0 16px;
+  html,
+  body {
+    overflow-x: clip;
   }
 
+  .container {
+    padding: 0 12px;
+  }
+
+  /* 手机顶部导航栏：第 1 行品牌标题 + 右上角暗色切换；第 2 行 5 大入口完整铺满视口、零裁切 */
   .header-inner {
     height: auto;
-    padding: 10px 0;
+    padding: 8px 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .header-brand {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mobile-theme-btn {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+
+  .desktop-theme-btn {
+    display: none;
+  }
+
+  .brand-title {
+    font-size: 0.88rem;
+  }
+
+  .header-actions {
+    width: 100%;
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .header-actions .btn {
+    height: 30px;
+    padding: 0 7px;
+    font-size: 0.74rem;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .header-actions .btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .nav-count-pill {
+    font-size: 0.66rem;
+    padding: 0 5px;
+  }
+
+  .header-actions .btn-icon {
+    width: 30px;
+    flex: 0 0 auto;
+    padding: 0;
   }
 
   .overview-title {
-    font-size: 1.5rem;
+    font-size: 1.38rem;
   }
 
   .release-card {
-    padding: 18px;
+    padding: 15px;
   }
 
   .form-grid {
@@ -5848,16 +5946,118 @@ button {
     align-items: flex-start;
   }
 
+  /* 工作台卡片与顶部横幅 */
   .bl-hero-card,
   .bl-panel-card,
   .bl-report-card {
-    padding: 16px;
+    padding: 14px;
+  }
+
+  .bl-hero-title {
+    font-size: 1.24rem;
+  }
+
+  .bl-hero-desc {
+    font-size: 0.82rem;
+  }
+
+  .bl-hero-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .bl-hero-actions .btn {
+    flex: 1 1 auto;
+    min-width: 112px;
+    height: 34px;
+    font-size: 0.8rem;
+    padding: 0 10px;
   }
 
   .bl-stats-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
+  .bl-stat-chip {
+    padding: 10px 10px;
+  }
+
+  .bl-stat-value {
+    font-size: 1.22rem;
+  }
+
+  /* 车队群大厅 & 群内空间移动端适配 */
+  .stats-lobby-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-group-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .stats-group-metrics .bl-stat-chip {
+    padding: 9px 6px;
+  }
+
+  .stats-group-metrics .bl-stat-label {
+    font-size: 0.68rem;
+  }
+
+  .stats-groups-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .stats-group-card {
+    padding: 14px;
+  }
+
+  .stats-nav-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .stats-isolation-hint {
+    font-size: 0.72rem;
+  }
+
+  .stats-subtabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stats-subtabs .cmp-mode-btn {
+    padding: 6px 4px;
+    font-size: 0.75rem;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .stats-match-card {
+    padding: 12px 13px;
+  }
+
+  .stats-match-title {
+    font-size: 0.96rem;
+  }
+
+  .stats-match-teams-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .stats-match-card-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  /* 黑名单移动端：卡片/分页/搜索/标签全面优化 */
   .bl-tag-selector-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -5865,6 +6065,34 @@ button {
   .bl-result-item,
   .bl-roster-item {
     flex-direction: column;
+    padding: 11px 12px;
+  }
+
+  .bl-roster-head-tools {
+    width: 100%;
+  }
+
+  .bl-roster-head-tools .stats-subtabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bl-id-code {
+    font-size: 0.74rem;
+  }
+
+  .bl-pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .bl-pagination-info {
+    justify-content: space-between;
+    font-size: 0.76rem;
+  }
+
+  .bl-pagination-controls {
+    justify-content: center;
   }
 
   .bl-openid-grid {
@@ -5880,13 +6108,205 @@ button {
     max-width: none;
   }
 
-  .stats-subtabs {
-    width: 100%;
-    justify-content: space-between;
+  /* 单局复盘：CIVGG 四页签改为 2×2 整齐网格（隐藏次要英文缩写省空间） */
+  .stats-detail-title {
+    font-size: 1.12rem;
   }
 
-  .stats-match-teams-preview {
-    grid-template-columns: 1fr;
+  .stats-detail-meta-row {
+    gap: 8px 12px;
+    font-size: 0.75rem;
+  }
+
+  .civgg-detail-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .civgg-detail-tab {
+    justify-content: center;
+    padding: 9px 8px;
+  }
+
+  .civgg-tab-en {
+    display: none;
+  }
+
+  .civgg-tab-zh {
+    font-size: 0.82rem;
+  }
+
+  /* 2D 战术回放地图移动端重排：宽滑块 + 2 列玩家视野 + 2 列图例 */
+  .civgg-topbar {
+    padding: 9px 10px;
+    gap: 8px;
+  }
+
+  .civgg-playback-group {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .civgg-turn-slider {
+    flex: 1 1 100%;
+    order: 10;
+    min-width: 0;
+    height: 24px;
+  }
+
+  .civgg-tools-group {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .civgg-check-pill {
+    font-size: 0.72rem;
+    padding: 3px 6px;
+  }
+
+  .civgg-inspector-bar {
+    padding: 8px 10px;
+    font-size: 0.73rem;
+    gap: 6px 10px;
+  }
+
+  .civgg-vision-sidebar {
+    padding: 10px;
+  }
+
+  .civgg-vision-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .civgg-vision-row {
+    padding: 6px 7px;
+    gap: 6px;
+  }
+
+  .civgg-vision-name {
+    font-size: 0.74rem;
+  }
+
+  .civgg-vision-sub {
+    font-size: 0.65rem;
+  }
+
+  .civgg-key-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 8px;
+    font-size: 0.7rem;
+  }
+
+  /* 7 维折线图移动端 */
+  .stats-chart-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .stats-chart-toolbar .pill-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .stats-chart-toolbar .pill-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stats-chart-toolbar .filter-pill {
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    padding: 5px 9px;
+  }
+
+  .stats-chart-stage {
+    padding: 10px 8px;
+  }
+
+  .stats-hover-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+
+  .stats-hover-tip {
+    font-size: 0.7rem;
+  }
+
+  .stats-legend-btn {
+    font-size: 0.72rem;
+    padding: 4px 8px;
+  }
+
+  /* 奇观与伟人移动端：0 横溢紧凑表格 + 流畅滚动 */
+  .stats-wgp-pill-row {
+    gap: 5px;
+  }
+
+  .stats-wgp-pill-row .filter-pill {
+    font-size: 0.73rem;
+    padding: 4px 8px;
+  }
+
+  .stats-wgp-scroll-box {
+    max-height: 360px;
+  }
+
+  .stats-wgp-table {
+    font-size: 0.74rem;
+  }
+
+  .stats-wgp-table th,
+  .stats-wgp-table td {
+    padding: 7px 5px;
+  }
+
+  .stats-wgp-table .col-turn {
+    width: 38px;
+  }
+
+  .stats-wgp-table .col-gp-cls {
+    width: 70px;
+  }
+
+  .stats-gp-cls-pill {
+    font-size: 0.67rem;
+    padding: 2px 6px;
+  }
+
+  .stats-gp-name-cell {
+    min-width: 72px;
+  }
+
+  /* 弹窗移动端满屏留边 */
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card,
+  .blacklist-modal {
+    max-height: 92vh;
+    border-radius: var(--radius-md);
+  }
+
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .modal-footer {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .hide-on-mobile {
