@@ -3819,14 +3819,14 @@ button {
 .stats-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
 .stats-table th {
   text-align: left;
-  padding: 10px 12px;
-  font-size: 0.74rem;
+  padding: 9px 9px;
+  font-size: 0.73rem;
   font-weight: 650;
   color: var(--text-muted);
   background: var(--bg-page);
@@ -3834,7 +3834,7 @@ button {
 }
 
 .stats-table td {
-  padding: 10px 12px;
+  padding: 9px 9px;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   vertical-align: middle;
@@ -4880,6 +4880,443 @@ button {
   background: #f59e0b;
   display: inline-block;
   flex-shrink: 0;
+}
+
+.civgg-key-sq.is-dist {
+  background: #2563eb;
+  border-color: #93c5fd;
+}
+
+.civgg-key-dot.is-wonder {
+  background: #f59e0b;
+  border: 1.5px solid #fef08a;
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+
+.civgg-key-dot.is-strat {
+  background: #475569;
+  border: 1.5px solid #cbd5e1;
+}
+
+/* 地图底部悬停侦察新标签（奇观 / 区域 / 战略 / 城墙） */
+.civgg-wonder-tag {
+  color: #fde047;
+  font-weight: 650;
+}
+
+.civgg-dist-tag {
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+.civgg-strat-tag {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.civgg-wall-tag {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+/* CivVIReplay 右侧实时帝国体检快照卡片 */
+.civgg-empire-card {
+  background: #141923;
+  border: 1px solid #2b3344;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.civgg-empire-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #242b3a;
+  padding-bottom: 6px;
+}
+
+.civgg-empire-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.civgg-emp-stat {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #1d2433;
+  color: #e2e8f0;
+  border: 1px solid #2e384d;
+}
+
+.civgg-emp-stat.is-mil strong {
+  color: #f87171;
+}
+
+.civgg-emp-stat.is-gold strong {
+  color: #facc15;
+}
+
+.civgg-emp-stat.is-faith strong {
+  color: #c4b5fd;
+}
+
+.civgg-empire-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.civgg-emp-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+
+.civgg-emp-kv span {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.civgg-emp-kv strong {
+  color: #f1f5f9;
+  font-weight: 600;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.civgg-emp-kv strong.is-ss {
+  color: #c084fc;
+}
+
+.civgg-emp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed #262e3e;
+}
+
+.civgg-emp-label {
+  font-size: 0.69rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.civgg-emp-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.civgg-emp-pill {
+  font-size: 0.69rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  line-height: 1.3;
+}
+
+.civgg-emp-pill.is-suz {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+/* CIVGG 风格五页签单局导航条 */
+.civgg-detail-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.civgg-detail-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.civgg-detail-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.civgg-detail-tab.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.civgg-tab-zh {
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.civgg-tab-en {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+}
+
+.civgg-tab-badge {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+}
+
+.civgg-detail-tab.is-active .civgg-tab-badge {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* 建造顺序（BUILD ORDER）时间轴 */
+.stats-bo-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.stats-bo-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 540px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.stats-bo-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-page);
+  font-size: 0.83rem;
+}
+
+.stats-bo-item.is-wonder {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.stats-bo-item.is-capture,
+.stats-bo-item.is-raze {
+  border-color: var(--type-fixed-border);
+  background: var(--type-fixed-bg);
+}
+
+.stats-bo-turn {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.78rem;
+  min-width: 44px;
+  color: var(--text-primary);
+}
+
+.stats-bo-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  min-width: 48px;
+  text-align: center;
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+}
+
+.stats-bo-badge.is-city {
+  background: var(--type-added-bg);
+  color: var(--type-added-fg);
+}
+
+.stats-bo-badge.is-district {
+  background: var(--type-changed-bg);
+  color: var(--type-changed-fg);
+}
+
+.stats-bo-badge.is-wonder {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+}
+
+.stats-bo-badge.is-gp {
+  background: var(--mod-ss-bg);
+  color: var(--mod-ss-fg);
+}
+
+.stats-bo-badge.is-capture,
+.stats-bo-badge.is-raze {
+  background: var(--type-fixed-bg);
+  color: var(--type-fixed-fg);
+}
+
+.stats-bo-player {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+.stats-bo-player em {
+  font-style: normal;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.stats-bo-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stats-bo-detail {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* 奇观与伟人（WONDERS & GP）双栏总览 */
+.stats-wgp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.stats-wgp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.stats-wgp-grid .stats-table {
+  white-space: normal;
+}
+
+.stats-wgp-grid .stats-table th,
+.stats-wgp-grid .stats-table td:first-child {
+  white-space: nowrap;
+}
+
+.stats-wonder-name {
+  font-weight: 650;
+  color: #d97706;
+}
+
+[data-theme='dark'] .stats-wonder-name {
+  color: #fbbf24;
+}
+
+.stats-gp-rank-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stats-gp-rank-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  padding: 8px 10px;
+}
+
+.stats-gp-rank-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.stats-gp-total {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.stats-gp-rank-sub {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.stats-gp-cls-pill,
+.stats-ss-pill {
+  display: inline-block;
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--mod-ss-bg);
+  color: var(--mod-ss-fg);
+}
+
+.stats-inline-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 260px;
+  white-space: normal;
+}
+
+.stats-mini-chip {
+  font-size: 0.71rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.stats-mini-chip.is-suz {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #b45309;
+}
+
+[data-theme='dark'] .stats-mini-chip.is-suz {
+  color: #fde68a;
+}
+
+@media (max-width: 960px) {
+  .stats-wgp-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

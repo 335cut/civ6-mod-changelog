@@ -1763,15 +1763,23 @@ function sanitizeIncomingMatch(body) {
       }
     }
     if (src) {
-      const cleanSeries = (arr) =>
+      const cleanSeries = (arr, allowNegative = false) =>
         Array.isArray(arr)
-          ? arr.slice(0, turns.length || 160).map((v) => toSafeNum(v, 0, 999_999, 1))
+          ? arr
+              .slice(0, turns.length || 160)
+              .map((v) => toSafeNum(v, allowNegative ? -99_999 : 0, 999_999, 1))
           : [];
+      const mil = cleanSeries(src.mil);
+      const gold = cleanSeries(src.gold, true);
+      const faith = cleanSeries(src.faith);
       curves[String(p.slot)] = {
         sci: cleanSeries(src.sci),
         cul: cleanSeries(src.cul),
         food: cleanSeries(src.food),
         prod: cleanSeries(src.prod),
+        ...(mil.length > 0 ? { mil } : {}),
+        ...(gold.length > 0 ? { gold } : {}),
+        ...(faith.length > 0 ? { faith } : {}),
       };
     }
   }
@@ -1900,15 +1908,99 @@ function sanitizeIncomingMatch(body) {
           totalUnitSteps += 1;
         }
         if (p.length >= 3) {
+          const rawHp = Array.isArray(rawU?.hp) ? rawU.hp : [];
+          const hp = [];
+          for (let hi = 0; hi + 1 < rawHp.length && hi < 60; hi += 2) {
+            hp.push(
+              toSafeNum(rawHp[hi], 1, 1500, 0),
+              toSafeNum(rawHp[hi + 1], 0, 100, 0)
+            );
+          }
           units.push({
             s: toSafeNum(rawU?.s, 0, 64, 0),
             r: sanitizeText(String(rawU?.r ?? 'O'), 2) || 'O',
             b: toSafeNum(rawU?.b ?? p[0], 1, 1500, 0),
             e: toSafeNum(rawU?.e ?? 0, 0, 1500, 0),
             p,
+            ...(hp.length >= 2 ? { hp } : {}),
           });
         }
       }
+
+      const strat = (Array.isArray(rr.strat) ? rr.strat : []).slice(0, 260).map((item) => ({
+        x: toSafeNum(item?.x, 0, w - 1, 0),
+        y: toSafeNum(item?.y, 0, h - 1, 0),
+        k: sanitizeText(String(item?.k ?? 'Fe'), 3) || 'Fe',
+        n: sanitizeText(String(item?.n ?? ''), 24) || '战略资源',
+      }));
+
+      const walls = {};
+      if (rr.walls && typeof rr.walls === 'object' && !Array.isArray(rr.walls)) {
+        for (const [k, v] of Object.entries(rr.walls).slice(0, 260)) {
+          if (/^\d+,\d+$/.test(k)) {
+            const lvl = toSafeNum(v, 0, 3, 0);
+            if (lvl > 0) walls[k] = lvl;
+          }
+        }
+      }
+
+      const dists = (Array.isArray(rr.dists) ? rr.dists : []).slice(0, 600).map((item) => ({
+        t: toSafeNum(item?.t, 1, 1500, 0),
+        s: toSafeNum(item?.s, 1, 64, 0),
+        x: toSafeNum(item?.x, 0, w - 1, 0),
+        y: toSafeNum(item?.y, 0, h - 1, 0),
+        k: sanitizeText(String(item?.k ?? 'O'), 2) || 'O',
+        n: sanitizeText(String(item?.n ?? ''), 32) || '区域',
+      }));
+
+      const wonders = (Array.isArray(rr.wonders) ? rr.wonders : []).slice(0, 120).map((item) => {
+        const city = sanitizeText(String(item?.city ?? ''), 32);
+        return {
+          t: toSafeNum(item?.t, 1, 1500, 0),
+          s: toSafeNum(item?.s, 1, 64, 0),
+          x: toSafeNum(item?.x, 0, w - 1, 0),
+          y: toSafeNum(item?.y, 0, h - 1, 0),
+          n: sanitizeText(String(item?.n ?? ''), 40) || '奇观',
+          ...(city ? { city } : {}),
+        };
+      });
+
+      const gp = (Array.isArray(rr.gp) ? rr.gp : []).slice(0, 200).map((item) => ({
+        t: toSafeNum(item?.t, 1, 1500, 0),
+        s: toSafeNum(item?.s, 1, 64, 0),
+        cls: sanitizeText(String(item?.cls ?? ''), 24) || '伟人',
+        n: sanitizeText(String(item?.n ?? ''), 40) || '未知伟人',
+      }));
+
+      const empires = (Array.isArray(rr.empires) ? rr.empires : [])
+        .slice(0, 50)
+        .map((snap) => ({
+          t: toSafeNum(snap?.t, 1, 1500, 0),
+          p: (Array.isArray(snap?.p) ? snap.p : []).slice(0, 24).map((ps) => {
+            const out = { s: toSafeNum(ps?.s, 1, 64, 0) };
+            const gov = sanitizeText(String(ps?.gov ?? ''), 32);
+            const pan = sanitizeText(String(ps?.pan ?? ''), 32);
+            const rel = sanitizeText(String(ps?.rel ?? ''), 32);
+            const ss = sanitizeText(String(ps?.ss ?? ''), 32);
+            const pol = Array.isArray(ps?.pol)
+              ? ps.pol.slice(0, 16).map((x) => sanitizeText(String(x ?? ''), 32)).filter(Boolean)
+              : [];
+            const suz = Array.isArray(ps?.suz)
+              ? ps.suz.slice(0, 20).map((x) => sanitizeText(String(x ?? ''), 24)).filter(Boolean)
+              : [];
+            if (gov) out.gov = gov;
+            if (pol.length > 0) out.pol = pol;
+            if (pan) out.pan = pan;
+            if (rel) out.rel = rel;
+            if (ss) out.ss = ss;
+            if (suz.length > 0) out.suz = suz;
+            if (ps?.mil !== undefined) out.mil = toSafeNum(ps.mil, 0, 999_999, 0);
+            if (ps?.gold !== undefined) out.gold = toSafeNum(ps.gold, -99_999, 999_999, 1);
+            if (ps?.faith !== undefined) out.faith = toSafeNum(ps.faith, 0, 999_999, 1);
+            return out;
+          }),
+        }))
+        .filter((s) => s.p.length > 0);
 
       const vis = {};
       if (rr.vis && typeof rr.vis === 'object' && !Array.isArray(rr.vis)) {
@@ -1932,12 +2024,18 @@ function sanitizeIncomingMatch(body) {
         ...(huts.length > 0 ? { huts } : {}),
         ...(cs.length > 0 ? { cs } : {}),
         lux,
+        ...(strat.length > 0 ? { strat } : {}),
         spawns,
         cities,
+        ...(Object.keys(walls).length > 0 ? { walls } : {}),
+        ...(dists.length > 0 ? { dists } : {}),
+        ...(wonders.length > 0 ? { wonders } : {}),
+        ...(gp.length > 0 ? { gp } : {}),
         frames,
         combats,
         ...(units.length > 0 ? { units } : {}),
         ...(Object.keys(vis).length > 0 ? { vis } : {}),
+        ...(empires.length > 0 ? { empires } : {}),
       };
     }
   }

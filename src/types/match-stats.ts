@@ -12,7 +12,14 @@ export type VictoryType =
   | 'score'
   | 'draw';
 
-export type CurveMetricKey = 'sci' | 'cul' | 'food' | 'prod';
+export type CurveMetricKey =
+  | 'sci'
+  | 'cul'
+  | 'food'
+  | 'prod'
+  | 'mil'
+  | 'gold'
+  | 'faith';
 
 export interface StatsGroup {
   id: string;
@@ -34,6 +41,12 @@ export interface PlayerCurveSeries {
   cul: number[];
   food: number[];
   prod: number[];
+  /** 军事实力曲线 */
+  mil?: number[];
+  /** 净回合金曲线 */
+  gold?: number[];
+  /** 信仰产出曲线 */
+  faith?: number[];
 }
 
 /** 2D 战术复盘地图：城市建城/攻占/烧城事件 */
@@ -96,6 +109,8 @@ export interface MapReplayUnitTrack {
   e: number;
   /** 扁平路径三元组：[turn, x, y, turn, x, y, ...] */
   p: number[];
+  /** 可选血量快照对：[turn, hpPercent(0..100), ...]（仅在受损或回血时记录） */
+  hp?: number[];
 }
 
 /** 2D 战术复盘地图：城邦坐标 */
@@ -105,7 +120,69 @@ export interface MapReplayCityState {
   n: string;
 }
 
-/** 2D 战术复盘地图（CIVGG 级完整数据：底图 + 河流 + 村庄/城邦 + 奢侈 + 城池 + 领土 + 单位路径 + 战争迷雾视野 + PVP 战斗） */
+/** 2D 战术复盘地图：战略资源（铁/马/硝石/煤/油/铝/铀） */
+export interface MapReplayStrategic {
+  x: number;
+  y: number;
+  /** 简码：Fe铁 Ho马 Ni硝 Co煤 Oi油 Al铝 Ur铀 */
+  k: string;
+  n: string;
+}
+
+/** 2D 战术复盘地图：已建成区域 */
+export interface MapReplayDistrict {
+  /** 建成/记录回合 */
+  t: number;
+  /** 归属玩家 1-based 槽位 */
+  s: number;
+  x: number;
+  y: number;
+  /** 区域色码：S学院 C剧院 E军营 G商业 I工业 H圣地 P港口 A娱乐/水上 V市政/外交 O其他 */
+  k: string;
+  n: string;
+}
+
+/** 2D 战术复盘地图：世界奇观 */
+export interface MapReplayWonder {
+  t: number;
+  s: number;
+  x: number;
+  y: number;
+  n: string;
+  city?: string;
+}
+
+/** 伟人招募历史记录 */
+export interface MapReplayGreatPerson {
+  t: number;
+  s: number;
+  /** 伟人类型（如：大将军 / 大科学家 / 大工程师） */
+  cls: string;
+  /** 伟人名称 */
+  n: string;
+}
+
+/** 单个玩家在某回合的帝国体检快照（政体 / 政策卡 / 万神殿宗教 / 秘密结社 / 宗主国 / 军力经济） */
+export interface MapReplayEmpirePlayerState {
+  s: number;
+  gov?: string;
+  pol?: string[];
+  pan?: string;
+  rel?: string;
+  ss?: string;
+  suz?: string[];
+  mil?: number;
+  gold?: number;
+  faith?: number;
+}
+
+/** 按回合记录的全员帝国体检快照 */
+export interface MapReplayEmpireSnapshot {
+  t: number;
+  p: MapReplayEmpirePlayerState[];
+}
+
+/** 2D 战术复盘地图（CivVIReplay + CIVGG 终极数据模型） */
 export interface MatchMapReplay {
   w: number;
   h: number;
@@ -118,14 +195,26 @@ export interface MatchMapReplay {
   /** 城邦坐标列表 */
   cs?: MapReplayCityState[];
   lux: MapReplayLuxury[];
+  /** 战略资源分布 */
+  strat?: MapReplayStrategic[];
   spawns: Array<{ s: number; x: number; y: number }>;
   cities: MapReplayCityEvent[];
+  /** 城墙等级表：{ "x,y": 1|2|3 } */
+  walls?: Record<string, number>;
+  /** 已建成区域列表（地图色块 + 建造顺序） */
+  dists?: MapReplayDistrict[];
+  /** 已建成奇观列表（地图奇观标 + 奇观归属） */
+  wonders?: MapReplayWonder[];
+  /** 伟人招募记录 */
+  gp?: MapReplayGreatPerson[];
   frames: MapReplayTerritoryFrame[];
   combats: MapReplayCombatEvent[];
-  /** 全员单位移动轨迹（CIVGG Unit paths） */
+  /** 全员单位移动轨迹（CIVGG Unit paths + 血量） */
   units?: MapReplayUnitTrack[];
   /** 各玩家逐回合新探索战争迷雾流：{ [slot]: [turn, count, plotIdx..., ...] } */
   vis?: Record<string, number[]>;
+  /** 按回合采样的帝国体检快照（政体 / 政策 / 结社 / 宗教 / 宗主国） */
+  empires?: MapReplayEmpireSnapshot[];
 }
 
 export interface MatchPlayerRecord {

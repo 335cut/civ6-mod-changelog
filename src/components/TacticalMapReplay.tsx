@@ -2,8 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   MapReplayCityEvent,
   MapReplayCombatEvent,
+  MapReplayDistrict,
+  MapReplayEmpirePlayerState,
   MapReplayLuxury,
+  MapReplayStrategic,
   MapReplayUnitTrack,
+  MapReplayWonder,
   MatchMapReplay,
   MatchPlayerRecord,
 } from '../types/match-stats';
@@ -43,6 +47,41 @@ const UNIT_ROLE_LABELS: Record<string, string> = {
   N: '海军单位',
   E: '宗教/伟人',
   O: '其他单位',
+};
+
+const STRATEGIC_STYLE: Record<
+  string,
+  { fill: string; stroke: string; glyph: string }
+> = {
+  Fe: { fill: '#475569', stroke: '#cbd5e1', glyph: '铁' },
+  Ho: { fill: '#92400e', stroke: '#fbbf24', glyph: '马' },
+  Ni: { fill: '#7f1d1d', stroke: '#fca5a5', glyph: '硝' },
+  Co: { fill: '#1e293b', stroke: '#94a3b8', glyph: '煤' },
+  Oi: { fill: '#09090b', stroke: '#d4d4d8', glyph: '油' },
+  Al: { fill: '#0c4a6e', stroke: '#7dd3fc', glyph: '铝' },
+  Ur: { fill: '#1a2e05', stroke: '#a3e635', glyph: '铀' },
+};
+
+const DISTRICT_STYLE: Record<
+  string,
+  { fill: string; text: string; glyph: string; label: string }
+> = {
+  S: { fill: '#2563eb', text: '#ffffff', glyph: '科', label: '学院' },
+  C: { fill: '#9333ea', text: '#ffffff', glyph: '文', label: '剧院' },
+  E: { fill: '#dc2626', text: '#ffffff', glyph: '军', label: '军营' },
+  G: { fill: '#eab308', text: '#111827', glyph: '商', label: '商业' },
+  I: { fill: '#ea580c', text: '#ffffff', glyph: '工', label: '工业' },
+  H: { fill: '#f1f5f9', text: '#0f172a', glyph: '圣', label: '圣地' },
+  P: { fill: '#0891b2', text: '#ffffff', glyph: '港', label: '港口' },
+  A: { fill: '#ec4899', text: '#ffffff', glyph: '乐', label: '娱乐' },
+  V: { fill: '#f59e0b', text: '#111827', glyph: '政', label: '市政' },
+  O: { fill: '#64748b', text: '#ffffff', glyph: '区', label: '区域' },
+};
+
+const WALL_LEVEL_LABELS: Record<number, string> = {
+  1: '远古城墙',
+  2: '中世纪城墙',
+  3: '文艺复兴城墙',
 };
 
 const TERRAIN_INFO: Record<string, { fill: string; label: string }> = {
@@ -264,6 +303,8 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
 
   // 图层开关
   const [showUnitPaths, setShowUnitPaths] = useState(true);
+  const [showDistricts, setShowDistricts] = useState(true);
+  const [showStrategics, setShowStrategics] = useState(true);
   const [showCombats, setShowCombats] = useState(true);
   const [showLuxuries, setShowLuxuries] = useState(true);
   const [colorByTeam, setColorByTeam] = useState(false);
@@ -370,6 +411,60 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
     return map;
   }, [replay.lux]);
 
+  const strategicByCoord = useMemo(() => {
+    const map = new Map<string, MapReplayStrategic>();
+    for (const item of replay.strat ?? []) {
+      map.set(`${item.x},${item.y}`, item);
+    }
+    return map;
+  }, [replay.strat]);
+
+  // 当前回合已建成的区域与世界奇观
+  const activeDistricts = useMemo(() => {
+    return (replay.dists ?? []).filter((d) => d.t <= activeTurn);
+  }, [activeTurn, replay.dists]);
+
+  const districtByCoord = useMemo(() => {
+    const map = new Map<string, MapReplayDistrict>();
+    for (const d of activeDistricts) {
+      map.set(`${d.x},${d.y}`, d);
+    }
+    return map;
+  }, [activeDistricts]);
+
+  const activeWonders = useMemo(() => {
+    return (replay.wonders ?? []).filter((w) => w.t <= activeTurn);
+  }, [activeTurn, replay.wonders]);
+
+  const wonderByCoord = useMemo(() => {
+    const map = new Map<string, MapReplayWonder>();
+    for (const w of activeWonders) {
+      map.set(`${w.x},${w.y}`, w);
+    }
+    return map;
+  }, [activeWonders]);
+
+  // 当前选中玩家在 activeTurn 时刻的帝国体检快照
+  const activeEmpireSnapshot = useMemo<{
+    turn: number;
+    state: MapReplayEmpirePlayerState;
+  } | null>(() => {
+    if (visionSlot === 'all' || !replay.empires || replay.empires.length === 0) {
+      return null;
+    }
+    let chosen = replay.empires[0];
+    for (const snap of replay.empires) {
+      if (snap.t <= activeTurn) {
+        chosen = snap;
+      } else {
+        break;
+      }
+    }
+    const found = chosen.p.find((item) => item.s === visionSlot);
+    if (!found) return null;
+    return { turn: chosen.t, state: found };
+  }, [activeTurn, replay.empires, visionSlot]);
+
   // 领土网格重建
   const { ownerGrid, tileCountBySlot } = useMemo(() => {
     const grid = new Uint8Array(replay.w * replay.h);
@@ -462,12 +557,13 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
     };
   }, [activeTurn, replay.cities]);
 
-  // 当前回合存活单位及其截止 activeTurn 的走位折线
+  // 当前回合存活单位及其截止 activeTurn 的走位折线与实时血量
   const activeUnitStates = useMemo(() => {
     const out: Array<{
       track: MapReplayUnitTrack;
       x: number;
       y: number;
+      hp: number;
       trail: Array<[number, number]>;
     }> = [];
     for (const tr of replay.units ?? []) {
@@ -480,8 +576,18 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
         trail.push([tr.p[i + 1], tr.p[i + 2]]);
       }
       if (trail.length === 0) continue;
+      let hp = 100;
+      if (tr.hp && tr.hp.length >= 2) {
+        for (let j = 0; j + 1 < tr.hp.length; j += 2) {
+          if (tr.hp[j] <= activeTurn) {
+            hp = tr.hp[j + 1];
+          } else {
+            break;
+          }
+        }
+      }
       const last = trail[trail.length - 1];
-      out.push({ track: tr, x: last[0], y: last[1], trail });
+      out.push({ track: tr, x: last[0], y: last[1], hp, trail });
     }
     return out;
   }, [activeTurn, replay.units]);
@@ -747,7 +853,7 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
       }
     }
 
-    // 4. 奢侈资源（紫粉宝石菱形）
+    // 4. 奢侈资源（紫粉宝石菱形）与战略资源（金属色徽章：铁/马/硝/煤/油/铝/铀）
     if (showLuxuries) {
       const sz = Math.max(2.2, R * 0.3);
       for (const item of replay.lux) {
@@ -764,6 +870,80 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
         ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.lineWidth = 0.7;
+        ctx.stroke();
+      }
+    }
+
+    if (showStrategics && replay.strat && replay.strat.length > 0) {
+      const sr = Math.max(3.6, R * 0.42);
+      for (const item of replay.strat) {
+        const idx = item.y * replay.w + item.x;
+        if (revealedGrid && !revealedGrid[idx]) continue;
+        const st = STRATEGIC_STYLE[item.k] ?? STRATEGIC_STYLE.Fe;
+        const { cx, cy } = hexCenter(item.x, item.y);
+        ctx.beginPath();
+        ctx.arc(cx, cy, sr, 0, Math.PI * 2);
+        ctx.fillStyle = st.fill;
+        ctx.fill();
+        ctx.strokeStyle = st.stroke;
+        ctx.lineWidth = 1.05;
+        ctx.stroke();
+        if (R * zoom >= 6.5) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = `700 ${Math.max(5.5, sr * 1.15)}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(st.glyph, cx, cy + 0.3);
+        }
+      }
+    }
+
+    // 4b. 已建成区域色块与世界奇观金星徽章（按建成回合动态浮现）
+    if (showDistricts && activeDistricts.length > 0) {
+      const dh = Math.max(3.6, R * 0.48);
+      for (const dist of activeDistricts) {
+        const idx = dist.y * replay.w + dist.x;
+        if (revealedGrid && !revealedGrid[idx]) continue;
+        const ds = DISTRICT_STYLE[dist.k] ?? DISTRICT_STYLE.O;
+        const { cx, cy } = hexCenter(dist.x, dist.y);
+        ctx.fillStyle = ds.fill;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.rect(cx - dh, cy - dh, dh * 2, dh * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (R * zoom >= 6.2) {
+          ctx.fillStyle = ds.text;
+          ctx.font = `700 ${Math.max(5.5, dh * 1.18)}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ds.glyph, cx, cy + 0.4);
+        }
+      }
+    }
+
+    if (showDistricts && activeWonders.length > 0) {
+      const wr = Math.max(4.8, R * 0.62);
+      for (const wonder of activeWonders) {
+        const idx = wonder.y * replay.w + wonder.x;
+        if (revealedGrid && !revealedGrid[idx]) continue;
+        const { cx, cy } = hexCenter(wonder.x, wonder.y);
+        // 八角/菱星金色奇观徽章
+        ctx.beginPath();
+        for (let p = 0; p < 8; p += 1) {
+          const rad = p % 2 === 0 ? wr : wr * 0.48;
+          const ang = (Math.PI / 4) * p - Math.PI / 2;
+          const px = cx + Math.cos(ang) * rad;
+          const py = cy + Math.sin(ang) * rad;
+          if (p === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#f59e0b';
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.2;
         ctx.stroke();
       }
     }
@@ -837,6 +1017,19 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
         ctx.strokeStyle = '#fbbf24';
         ctx.lineWidth = 1.9;
         ctx.stroke();
+      }
+
+      // 城墙等级护盾外环（1远古灰 / 2中世纪银白 / 3文艺复兴亮金双环）
+      const wallLv = replay.walls?.[`${city.x},${city.y}`] ?? 0;
+      if (wallLv > 0) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad + 2.2, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          wallLv >= 3 ? '#fde047' : wallLv === 2 ? '#e2e8f0' : '#94a3b8';
+        ctx.lineWidth = wallLv >= 2 ? 1.8 : 1.25;
+        ctx.setLineDash(wallLv === 1 ? [2.4, 1.4] : []);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
       ctx.beginPath();
@@ -943,6 +1136,19 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
       ctx.stroke();
 
       drawUnitGlyph(ctx, u.track.r, cx, cy, sqHalf, glyphColor);
+
+      // 单位实时受损血条（满血不绘制保持清爽，残血立即亮出绿/黄/红进度条）
+      if (u.hp < 100) {
+        const barW = sqHalf * 2.25;
+        const barH = Math.max(2.2, R * 0.24);
+        const bx = cx - barW / 2;
+        const by = cy + sqHalf + 1.4;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+        ctx.fillRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
+        ctx.fillStyle =
+          u.hp >= 65 ? '#22c55e' : u.hp >= 35 ? '#facc15' : '#ef4444';
+        ctx.fillRect(bx, by, Math.max(1, (barW * u.hp) / 100), barH);
+      }
     }
 
     // 11. PVP 交火热点与进攻箭头
@@ -1025,8 +1231,10 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
     ctx.restore();
   }, [
     activeCities,
+    activeDistricts,
     activeTurn,
     activeUnitStates,
+    activeWonders,
     colorByTeam,
     hoverHex,
     layout,
@@ -1041,10 +1249,14 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
     replay.huts,
     replay.lux,
     replay.riv,
+    replay.strat,
     replay.w,
+    replay.walls,
     revealedGrid,
     showCombats,
+    showDistricts,
     showLuxuries,
+    showStrategics,
     showUnitPaths,
     terrainGrid,
     watchedSlots,
@@ -1155,15 +1367,20 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
     const terrainLabel = TERRAIN_INFO[code]?.label ?? '未知地块';
     const ownerSlot = ownerGrid[idx];
     const ownerEntry = ownerSlot > 0 ? playerMap.get(ownerSlot) : null;
-    const lux = luxuryByCoord.get(`${hoverHex.x},${hoverHex.y}`) ?? null;
-    const cityEvents =
-      cityEventsByCoord.get(`${hoverHex.x},${hoverHex.y}`) ?? [];
+    const coordKey = `${hoverHex.x},${hoverHex.y}`;
+    const lux = luxuryByCoord.get(coordKey) ?? null;
+    const strat = strategicByCoord.get(coordKey) ?? null;
+    const distHere = districtByCoord.get(coordKey) ?? null;
+    const wonderHere = wonderByCoord.get(coordKey) ?? null;
+    const wallLv = replay.walls?.[coordKey] ?? 0;
+    const cityEvents = cityEventsByCoord.get(coordKey) ?? [];
     const unitsHere = activeUnitStates.filter(
       (u) => u.x === hoverHex.x && u.y === hoverHex.y
     );
     const hexCombats: MapReplayCombatEvent[] = replay.combats.filter(
       (cb) => cb.t <= activeTurn && cb.x === hoverHex.x && cb.y === hoverHex.y
     );
+    const isRevealed = !revealedGrid || Boolean(revealedGrid[idx]);
     const visLabel =
       !revealedGrid || !liveVisibleGrid
         ? null
@@ -1179,23 +1396,28 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
       terrainLabel,
       visLabel,
       ownerName:
-        ownerEntry && (!revealedGrid || revealedGrid[idx])
+        ownerEntry && isRevealed
           ? `${ownerEntry.player.playerName}（${ownerEntry.player.leaderName}）`
           : '无主地块',
-      lux: !revealedGrid || revealedGrid[idx] ? lux : null,
-      cityEvents: !revealedGrid || revealedGrid[idx] ? cityEvents : [],
+      lux: isRevealed ? lux : null,
+      strat: isRevealed ? strat : null,
+      distHere: isRevealed ? distHere : null,
+      wonderHere: isRevealed ? wonderHere : null,
+      wallLv: isRevealed ? wallLv : 0,
+      cityEvents: isRevealed ? cityEvents : [],
       unitsHere: unitsHere.filter(
         (u) =>
           !watchedSlots ||
           watchedSlots.has(u.track.s) ||
           (liveVisibleGrid && liveVisibleGrid[idx])
       ),
-      hexCombats: !revealedGrid || revealedGrid[idx] ? hexCombats : [],
+      hexCombats: isRevealed ? hexCombats : [],
     };
   }, [
     activeTurn,
     activeUnitStates,
     cityEventsByCoord,
+    districtByCoord,
     hoverHex,
     liveVisibleGrid,
     luxuryByCoord,
@@ -1203,9 +1425,12 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
     playerMap,
     replay.combats,
     replay.w,
+    replay.walls,
     revealedGrid,
+    strategicByCoord,
     terrainGrid,
     watchedSlots,
+    wonderByCoord,
   ]);
 
   const unitTrackCount = replay.units?.length ?? 0;
@@ -1300,6 +1525,24 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
               onChange={(e) => setShowUnitPaths(e.target.checked)}
             />
             <span>Unit paths（{unitTrackCount}）</span>
+          </label>
+
+          <label className="civgg-check-pill">
+            <input
+              type="checkbox"
+              checked={showDistricts}
+              onChange={(e) => setShowDistricts(e.target.checked)}
+            />
+            <span>区域/奇观</span>
+          </label>
+
+          <label className="civgg-check-pill">
+            <input
+              type="checkbox"
+              checked={showStrategics}
+              onChange={(e) => setShowStrategics(e.target.checked)}
+            />
+            <span>战略</span>
           </label>
 
           <label className="civgg-check-pill">
@@ -1419,14 +1662,35 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
                             ? '蛮族'
                             : (playerMap.get(u.track.s)?.player.playerName ??
                               `槽位${u.track.s}`);
-                        return `${who}·${UNIT_ROLE_LABELS[u.track.r] ?? '单位'}`;
+                        const hpSuffix = u.hp < 100 ? `(${u.hp}%HP)` : '';
+                        return `${who}·${UNIT_ROLE_LABELS[u.track.r] ?? '单位'}${hpSuffix}`;
                       })
                       .join(' / ')}
+                  </span>
+                )}
+                {hoverDetails.wonderHere && (
+                  <span className="civgg-wonder-tag">
+                    ★ 奇观：{hoverDetails.wonderHere.n}（T{hoverDetails.wonderHere.t}）
+                  </span>
+                )}
+                {hoverDetails.distHere && (
+                  <span className="civgg-dist-tag">
+                    ■ 区域：{hoverDetails.distHere.n}（T{hoverDetails.distHere.t}）
+                  </span>
+                )}
+                {hoverDetails.strat && (
+                  <span className="civgg-strat-tag">
+                    ● 战略：{hoverDetails.strat.n}
                   </span>
                 )}
                 {hoverDetails.lux && (
                   <span className="stats-map-lux-tag">
                     ◆ 奢侈：{hoverDetails.lux.n}
+                  </span>
+                )}
+                {hoverDetails.wallLv > 0 && (
+                  <span className="civgg-wall-tag">
+                    🛡 {WALL_LEVEL_LABELS[hoverDetails.wallLv] ?? '城墙'}
                   </span>
                 )}
                 {hoverDetails.cityEvents.length > 0 && (
@@ -1522,27 +1786,127 @@ export const TacticalMapReplay: React.FC<TacticalMapReplayProps> = ({
             <span>包含队友共享视野</span>
           </label>
 
+          {/* CivVIReplay 级实时帝国体检快照（选中玩家时随回合动态更新政体/结社/宗教/政策卡/宗主国） */}
+          {activeEmpireSnapshot && (
+            <div className="civgg-empire-card">
+              <div className="civgg-empire-head">
+                <span className="civgg-sidebar-title">
+                  EMPIRE · T{activeEmpireSnapshot.turn} 帝国体检
+                </span>
+              </div>
+
+              <div className="civgg-empire-stats-row">
+                {activeEmpireSnapshot.state.mil !== undefined && (
+                  <span className="civgg-emp-stat is-mil">
+                    ⚔ 军力 <strong>{activeEmpireSnapshot.state.mil}</strong>
+                  </span>
+                )}
+                {activeEmpireSnapshot.state.gold !== undefined && (
+                  <span className="civgg-emp-stat is-gold">
+                    💰{' '}
+                    <strong>
+                      {activeEmpireSnapshot.state.gold >= 0
+                        ? `+${activeEmpireSnapshot.state.gold}`
+                        : activeEmpireSnapshot.state.gold}
+                    </strong>
+                  </span>
+                )}
+                {activeEmpireSnapshot.state.faith !== undefined && (
+                  <span className="civgg-emp-stat is-faith">
+                    ✦ <strong>{activeEmpireSnapshot.state.faith}</strong>
+                  </span>
+                )}
+              </div>
+
+              <div className="civgg-empire-kv-list">
+                {activeEmpireSnapshot.state.gov && (
+                  <div className="civgg-emp-kv">
+                    <span>政体</span>
+                    <strong>{activeEmpireSnapshot.state.gov}</strong>
+                  </div>
+                )}
+                {activeEmpireSnapshot.state.ss && (
+                  <div className="civgg-emp-kv">
+                    <span>结社</span>
+                    <strong className="is-ss">
+                      {activeEmpireSnapshot.state.ss}
+                    </strong>
+                  </div>
+                )}
+                {activeEmpireSnapshot.state.pan && (
+                  <div className="civgg-emp-kv">
+                    <span>万神殿</span>
+                    <strong>{activeEmpireSnapshot.state.pan}</strong>
+                  </div>
+                )}
+                {activeEmpireSnapshot.state.rel && (
+                  <div className="civgg-emp-kv">
+                    <span>宗教</span>
+                    <strong>{activeEmpireSnapshot.state.rel}</strong>
+                  </div>
+                )}
+              </div>
+
+              {activeEmpireSnapshot.state.pol &&
+                activeEmpireSnapshot.state.pol.length > 0 && (
+                  <div className="civgg-emp-section">
+                    <div className="civgg-emp-label">当前挂卡</div>
+                    <div className="civgg-emp-pills">
+                      {activeEmpireSnapshot.state.pol.map((card, i) => (
+                        <span key={`${card}-${i}`} className="civgg-emp-pill">
+                          {card}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {activeEmpireSnapshot.state.suz &&
+                activeEmpireSnapshot.state.suz.length > 0 && (
+                  <div className="civgg-emp-section">
+                    <div className="civgg-emp-label">宗主城邦</div>
+                    <div className="civgg-emp-pills">
+                      {activeEmpireSnapshot.state.suz.map((cs, i) => (
+                        <span
+                          key={`${cs}-${i}`}
+                          className="civgg-emp-pill is-suz"
+                        >
+                          {cs}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+            </div>
+          )}
+
           {/* 紧凑图例 */}
           <div className="civgg-map-key">
             <div className="civgg-sidebar-title">MAP KEY · 图例</div>
             <div className="civgg-key-grid">
               <span>
-                <i className="civgg-key-dot is-city" /> 城市 / 首都(金边)
+                <i className="civgg-key-dot is-city" /> 城市 / 首都 / 城墙环
               </span>
               <span>
-                <i className="civgg-key-sq" /> 单位与兵种徽章
+                <i className="civgg-key-sq" /> 单位徽章 & 残血条
               </span>
               <span>
                 <i className="civgg-key-line" /> 单位走位路径
               </span>
               <span>
+                <i className="civgg-key-sq is-dist" /> 区域色块（科/文/军/商/工）
+              </span>
+              <span>
+                <i className="civgg-key-dot is-wonder" /> 世界奇观（金星）
+              </span>
+              <span>
+                <i className="civgg-key-dot is-strat" /> 战略资源（铁/马/硝…）
+              </span>
+              <span>
                 <i className="civgg-key-dot is-hut" /> 部落村庄
               </span>
               <span>
-                <i className="civgg-key-dot is-cs" /> 城邦
-              </span>
-              <span>
-                <i className="civgg-key-dot is-lux" /> 奢侈资源
+                <i className="civgg-key-dot is-lux" /> 城邦 / 奢侈资源
               </span>
             </div>
           </div>

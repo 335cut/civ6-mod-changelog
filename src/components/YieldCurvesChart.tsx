@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   CurveMetricKey,
   MatchPlayerRecord,
@@ -9,6 +9,7 @@ interface YieldCurvesChartProps {
   turns: readonly number[];
   players: readonly MatchPlayerRecord[];
   curves: Record<string, PlayerCurveSeries>;
+  initialMetric?: CurveMetricKey;
 }
 
 const METRIC_META: Array<{
@@ -16,11 +17,21 @@ const METRIC_META: Array<{
   label: string;
   shortLabel: string;
   unit: string;
+  signed?: boolean;
 }> = [
   { key: 'sci', label: '科技值（科）', shortLabel: '科', unit: '科/回合' },
   { key: 'cul', label: '文化值（文）', shortLabel: '文', unit: '文/回合' },
   { key: 'food', label: '总粮食（粮）', shortLabel: '粮', unit: '粮/回合' },
   { key: 'prod', label: '总生产力（锤）', shortLabel: '锤', unit: '锤/回合' },
+  { key: 'mil', label: '军事实力（军）', shortLabel: '军', unit: '军力' },
+  {
+    key: 'gold',
+    label: '净回合金（金）',
+    shortLabel: '金',
+    unit: '金/回合',
+    signed: true,
+  },
+  { key: 'faith', label: '信仰产出（信）', shortLabel: '信', unit: '信/回合' },
 ];
 
 const PLAYER_PALETTE = [
@@ -41,21 +52,41 @@ const PLAYER_PALETTE = [
 const TEAM_PALETTE = ['#2563eb', '#e11d48', '#059669', '#d97706', '#7c3aed'];
 
 /**
- * 原生 SVG 交互式「科 / 文 / 粮 / 锤」每回合增长折线图
- * NOTE: 零重型第三方图表依赖，支持鼠标悬停按回合对比全员数值、点击图例开关单人曲线与按队伍着色。
+ * 原生 SVG 交互式 7 维增长折线图（科 / 文 / 粮 / 锤 / 军力 / 净回合金 / 信仰）
+ * NOTE: 零重型第三方图表依赖，兼容历史 4 维旧战报，并支持负值回合金零基准线与按队伍着色。
  */
 export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
   turns,
   players,
   curves,
+  initialMetric = 'sci',
 }) => {
-  const [metric, setMetric] = useState<CurveMetricKey>('sci');
+  const [metric, setMetric] = useState<CurveMetricKey>(initialMetric);
   const [colorByTeam, setColorByTeam] = useState(false);
   const [hiddenSlots, setHiddenSlots] = useState<Set<number>>(() => new Set());
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
+  // 仅展示当前对局实际包含采样数据的指标（兼容旧 4 维战报）
+  const availableMetrics = useMemo(() => {
+    const filtered = METRIC_META.filter((m) =>
+      players.some((player) => {
+        const series =
+          curves[String(player.slot)] ?? curves[player.networkId] ?? null;
+        const arr = series?.[m.key];
+        return Array.isArray(arr) && arr.length > 0;
+      })
+    );
+    return filtered.length > 0 ? filtered : METRIC_META.slice(0, 4);
+  }, [curves, players]);
+
+  useEffect(() => {
+    if (!availableMetrics.some((m) => m.key === metric)) {
+      setMetric(availableMetrics[0]?.key ?? 'sci');
+    }
+  }, [availableMetrics, metric]);
+
   const activeMetric =
-    METRIC_META.find((m) => m.key === metric) ?? METRIC_META[0];
+    availableMetrics.find((m) => m.key === metric) ?? availableMetrics[0];
 
   const seriesList = useMemo(() => {
     return players
@@ -83,27 +114,31 @@ export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
 
   const chartBounds = useMemo(() => {
     let maxVal = 10;
+    let minVal = 0;
     for (const s of visibleSeries) {
       for (const v of s.values) {
-        if (v > maxVal) {
-          maxVal = v;
-        }
+        if (v > maxVal) maxVal = v;
+        if (v < minVal) minVal = v;
       }
     }
-    // 向上取整至漂亮刻度
+    const span = Math.max(10, maxVal - minVal);
     const step =
-      maxVal <= 50
+      span <= 50
         ? 10
-        : maxVal <= 200
+        : span <= 200
           ? 25
-          : maxVal <= 500
+          : span <= 500
             ? 50
-            : maxVal <= 1200
+            : span <= 1200
               ? 100
               : 200;
-    const yMax = Math.ceil((maxVal * 1.08) / step) * step;
-    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(yMax * r));
-    return { yMax, yTicks };
+    const yMax = Math.max(step, Math.ceil((maxVal * 1.08) / step) * step);
+    const yMin =
+      minVal < 0 ? Math.floor((minVal * 1.12) / step) * step : 0;
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) =>
+      Math.round(yMin + (yMax - yMin) * r)
+    );
+    return { yMin, yMax, yTicks };
   }, [visibleSeries]);
 
   const toggleSlot = (slot: number) => {
@@ -141,8 +176,14 @@ export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
     }
     return PAD_L + (index / (turns.length - 1)) * plotW;
   };
-  const yAt = (value: number) =>
-    PAD_T + plotH - (Math.min(value, chartBounds.yMax) / chartBounds.yMax) * plotH;
+  const yAt = (value: number) => {
+    const clamped = Math.max(
+      chartBounds.yMin,
+      Math.min(value, chartBounds.yMax)
+    );
+    const range = Math.max(1, chartBounds.yMax - chartBounds.yMin);
+    return PAD_T + plotH - ((clamped - chartBounds.yMin) / range) * plotH;
+  };
 
   const activeHoverIdx =
     hoverIndex !== null && hoverIndex >= 0 && hoverIndex < turns.length
@@ -160,7 +201,7 @@ export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
     <div className="stats-chart-box">
       <div className="stats-chart-toolbar">
         <div className="pill-group" role="tablist" aria-label="切换产出曲线指标">
-          {METRIC_META.map((item) => (
+          {availableMetrics.map((item) => (
             <button
               key={item.key}
               type="button"
@@ -226,6 +267,19 @@ export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
               </g>
             );
           })}
+
+          {/* 负值回合金场景下的零基准线 */}
+          {chartBounds.yMin < 0 && (
+            <line
+              x1={PAD_L}
+              y1={yAt(0)}
+              x2={W - PAD_R}
+              y2={yAt(0)}
+              stroke="var(--text-muted)"
+              strokeWidth={1.2}
+              strokeDasharray="4 3"
+            />
+          )}
 
           {/* X 轴回合刻度 */}
           {turns.map((turn, idx) => {
@@ -325,7 +379,11 @@ export const YieldCurvesChart: React.FC<YieldCurvesChartProps> = ({
                 <span className="stats-readout-name">
                   {row.player.playerName}
                 </span>
-                <span className="stats-readout-val">{row.value}</span>
+                <span className="stats-readout-val">
+                  {activeMetric.signed && row.value > 0
+                    ? `+${row.value}`
+                    : row.value}
+                </span>
               </span>
             ))}
           </div>

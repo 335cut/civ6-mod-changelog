@@ -3,9 +3,15 @@ import type {
   MapReplayCityEvent,
   MapReplayCityState,
   MapReplayCombatEvent,
+  MapReplayDistrict,
+  MapReplayEmpirePlayerState,
+  MapReplayEmpireSnapshot,
+  MapReplayGreatPerson,
   MapReplayLuxury,
+  MapReplayStrategic,
   MapReplayTerritoryFrame,
   MapReplayUnitTrack,
+  MapReplayWonder,
   MatchDetailItem,
   MatchMapReplay,
   MatchModItem,
@@ -414,11 +420,17 @@ export function parseModExportPayload(rawText: string): {
       if (src && typeof src === 'object') {
         const readArr = (val: unknown) =>
           Array.isArray(val) ? val.slice(0, 160).map((n) => safeNum(n, 0, 1)) : [];
+        const mil = readArr(src.mil);
+        const gold = readArr(src.gold);
+        const faith = readArr(src.faith);
         curves[String(p.slot)] = {
           sci: readArr(src.sci),
           cul: readArr(src.cul),
           food: readArr(src.food),
           prod: readArr(src.prod),
+          ...(mil.length > 0 ? { mil } : {}),
+          ...(gold.length > 0 ? { gold } : {}),
+          ...(faith.length > 0 ? { faith } : {}),
         };
       }
     }
@@ -649,15 +661,127 @@ export function parseModExportPayload(rawText: string): {
           totalSteps += 1;
         }
         if (p.length >= 3) {
+          const rawHp = Array.isArray(obj.hp) ? obj.hp : [];
+          const hp: number[] = [];
+          for (let hi = 0; hi + 1 < rawHp.length && hi < 60; hi += 2) {
+            hp.push(
+              Math.max(1, safeNum(rawHp[hi], 1, 0)),
+              Math.max(0, Math.min(100, safeNum(rawHp[hi + 1], 100, 0)))
+            );
+          }
           units.push({
             s: Math.max(0, safeNum(obj.s, 0, 0)),
             r: String(obj.r ?? 'O').trim().slice(0, 2) || 'O',
             b: Math.max(1, safeNum(obj.b ?? p[0], 1, 0)),
             e: Math.max(0, safeNum(obj.e ?? 0, 0, 0)),
             p,
+            ...(hp.length >= 2 ? { hp } : {}),
           });
         }
       }
+
+      // 战略资源分布
+      const strat: MapReplayStrategic[] = (Array.isArray(rr.strat) ? rr.strat : [])
+        .slice(0, 260)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+          return {
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+            k: String(obj.k ?? 'Fe').trim().slice(0, 3) || 'Fe',
+            n: String(obj.n ?? '').trim().slice(0, 24) || '战略资源',
+          };
+        });
+
+      // 城墙等级表
+      const walls: Record<string, number> = {};
+      if (rr.walls && typeof rr.walls === 'object' && !Array.isArray(rr.walls)) {
+        for (const [coordKey, lvl] of Object.entries(rr.walls as Record<string, unknown>).slice(0, 260)) {
+          const n = Math.max(0, Math.min(3, safeNum(lvl, 0, 0)));
+          if (n > 0 && /^\d+,\d+$/.test(coordKey)) {
+            walls[coordKey] = n;
+          }
+        }
+      }
+
+      // 区域列表
+      const dists: MapReplayDistrict[] = (Array.isArray(rr.dists) ? rr.dists : [])
+        .slice(0, 600)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+          return {
+            t: Math.max(1, safeNum(obj.t, 1, 0)),
+            s: Math.max(1, safeNum(obj.s, 1, 0)),
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+            k: String(obj.k ?? 'O').trim().slice(0, 2) || 'O',
+            n: String(obj.n ?? '').trim().slice(0, 32) || '区域',
+          };
+        });
+
+      // 奇观列表
+      const wonders: MapReplayWonder[] = (Array.isArray(rr.wonders) ? rr.wonders : [])
+        .slice(0, 120)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+          const city = String(obj.city ?? '').trim().slice(0, 32);
+          return {
+            t: Math.max(1, safeNum(obj.t, 1, 0)),
+            s: Math.max(1, safeNum(obj.s, 1, 0)),
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+            n: String(obj.n ?? '').trim().slice(0, 40) || '奇观',
+            ...(city ? { city } : {}),
+          };
+        });
+
+      // 伟人招募列表
+      const gp: MapReplayGreatPerson[] = (Array.isArray(rr.gp) ? rr.gp : [])
+        .slice(0, 200)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+          return {
+            t: Math.max(1, safeNum(obj.t, 1, 0)),
+            s: Math.max(1, safeNum(obj.s, 1, 0)),
+            cls: String(obj.cls ?? '').trim().slice(0, 24) || '伟人',
+            n: String(obj.n ?? '').trim().slice(0, 40) || '未知伟人',
+          };
+        });
+
+      // 帝国体检快照
+      const empires: MapReplayEmpireSnapshot[] = (Array.isArray(rr.empires) ? rr.empires : [])
+        .slice(0, 50)
+        .map((snap) => {
+          const sObj = (snap && typeof snap === 'object' ? snap : {}) as Record<string, unknown>;
+          const rawP = Array.isArray(sObj.p) ? sObj.p : [];
+          const pList: MapReplayEmpirePlayerState[] = rawP.slice(0, 24).map((ps) => {
+            const po = (ps && typeof ps === 'object' ? ps : {}) as Record<string, unknown>;
+            const pol = Array.isArray(po.pol)
+              ? po.pol.slice(0, 16).map((x) => String(x ?? '').trim().slice(0, 32)).filter(Boolean)
+              : undefined;
+            const suz = Array.isArray(po.suz)
+              ? po.suz.slice(0, 20).map((x) => String(x ?? '').trim().slice(0, 24)).filter(Boolean)
+              : undefined;
+            const out: MapReplayEmpirePlayerState = {
+              s: Math.max(1, safeNum(po.s, 1, 0)),
+            };
+            if (po.gov) out.gov = String(po.gov).trim().slice(0, 32);
+            if (pol && pol.length > 0) out.pol = pol;
+            if (po.pan) out.pan = String(po.pan).trim().slice(0, 32);
+            if (po.rel) out.rel = String(po.rel).trim().slice(0, 32);
+            if (po.ss) out.ss = String(po.ss).trim().slice(0, 32);
+            if (suz && suz.length > 0) out.suz = suz;
+            if (po.mil !== undefined) out.mil = safeNum(po.mil, 0, 0);
+            if (po.gold !== undefined) out.gold = safeNum(po.gold, 0, 1);
+            if (po.faith !== undefined) out.faith = safeNum(po.faith, 0, 1);
+            return out;
+          });
+          return {
+            t: Math.max(1, safeNum(sObj.t, 1, 0)),
+            p: pList,
+          };
+        })
+        .filter((s) => s.p.length > 0);
 
       // 各玩家逐回合新探索迷雾流
       const vis: Record<string, number[]> = {};
@@ -683,12 +807,18 @@ export function parseModExportPayload(rawText: string): {
         huts: huts.length > 0 ? huts : undefined,
         cs: cs.length > 0 ? cs : undefined,
         lux,
+        strat: strat.length > 0 ? strat : undefined,
         spawns,
         cities,
+        walls: Object.keys(walls).length > 0 ? walls : undefined,
+        dists: dists.length > 0 ? dists : undefined,
+        wonders: wonders.length > 0 ? wonders : undefined,
+        gp: gp.length > 0 ? gp : undefined,
         frames,
         combats,
         units: units.length > 0 ? units : undefined,
         vis: Object.keys(vis).length > 0 ? vis : undefined,
+        empires: empires.length > 0 ? empires : undefined,
       };
     }
   }
