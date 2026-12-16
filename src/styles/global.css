@@ -5169,10 +5169,10 @@ button {
   color: inherit;
 }
 
-/* 等高双栏容器：左右卡片底边严格齐平，彻底消除无限拉长与留白 */
+/* 等高双栏容器：固定卡片总高度，内部表格区 flex:1 自动贴底，彻底零留白 */
 .stats-wgp-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
   gap: 16px;
   align-items: stretch;
 }
@@ -5181,11 +5181,12 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  height: 580px;
 }
 
 .stats-wgp-empty {
   flex: 1;
-  min-height: 200px;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5198,19 +5199,25 @@ button {
   padding: 20px;
 }
 
-/* 固定黄金高度内滚动框 + 吸顶表头：无论 10 条还是 120 条伟人，始终整洁一屏 */
+/* 自适应撑满卡片剩余高度的内滚动框 + 吸顶表头：底边严丝合缝零留白 */
 .stats-wgp-scroll-box {
   flex: 1;
-  height: 440px;
-  max-height: 440px;
-  overflow: auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
 }
 
 .stats-wgp-table {
-  white-space: nowrap;
+  white-space: normal;
+  table-layout: auto;
+}
+
+.stats-wgp-table th,
+.stats-wgp-table td {
+  padding: 8px 7px;
 }
 
 .stats-wgp-table thead th {
@@ -5219,34 +5226,37 @@ button {
   z-index: 2;
   background: var(--bg-subtle);
   box-shadow: 0 1px 0 var(--border-default);
+  white-space: nowrap;
 }
 
 .stats-wgp-table .col-turn {
-  width: 52px;
+  width: 48px;
   white-space: nowrap;
 }
 
 .stats-wgp-table .col-gp-cls {
-  width: 92px;
+  width: 86px;
   white-space: nowrap;
 }
 
 .stats-gp-name-cell {
   white-space: normal;
-  min-width: 110px;
-  max-width: 210px;
+  min-width: 96px;
   word-break: break-word;
 }
 
 .stats-city-cell {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: 0.77rem;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .stats-wonder-name {
   font-weight: 650;
   color: #d97706;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
 }
 
 [data-theme='dark'] .stats-wonder-name {
@@ -5458,6 +5468,14 @@ button {
 @media (max-width: 960px) {
   .stats-wgp-grid {
     grid-template-columns: 1fr;
+  }
+
+  .stats-wgp-panel {
+    height: auto;
+  }
+
+  .stats-wgp-scroll-box {
+    max-height: 440px;
   }
 
   .stats-wgp-filter-group {

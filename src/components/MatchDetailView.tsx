@@ -208,6 +208,18 @@ export const MatchDetailView: React.FC<MatchDetailViewProps> = ({
     });
   }, [allGreatPeople, wgpClassFilter, wgpPlayerSlot]);
 
+  // 世界奇观抢夺动态排行（与右侧伟人排行条对称，一眼看谁抢了最多奇观）
+  const wonderDynamicRanking = useMemo(() => {
+    const bySlot = new Map<number, number>();
+    for (const w of filteredWonders) {
+      bySlot.set(w.s, (bySlot.get(w.s) ?? 0) + 1);
+    }
+    return match.players
+      .map((p) => ({ player: p, total: bySlot.get(p.slot) ?? 0 }))
+      .filter((item) => item.total > 0)
+      .sort((a, b) => b.total - a.total);
+  }, [filteredWonders, match.players]);
+
   // 伟人抢夺实时排行（随所选「大科 / 大商 / 全部」动态排行！）
   const gpDynamicRanking = useMemo(() => {
     const bySlot = new Map<
@@ -516,60 +528,97 @@ export const MatchDetailView: React.FC<MatchDetailViewProps> = ({
                     : '该玩家本局未抢得世界奇观。'}
                 </div>
               ) : (
-                <div className="stats-wgp-scroll-box">
-                  <table className="stats-table stats-wgp-table">
-                    <thead>
-                      <tr>
-                        <th className="col-turn">回合</th>
-                        <th>世界奇观</th>
-                        <th>归属</th>
-                        <th>城市</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredWonders.map((w, i) => {
-                        const lbl = formatPlayerLabel(
-                          playerBySlot.get(w.s),
-                          w.s
-                        );
-                        return (
-                          <tr key={`${w.n}-${w.t}-${i}`}>
-                            <td className="stats-mono-cell col-turn">
-                              <strong>T{w.t}</strong>
-                            </td>
-                            <td>
-                              <span className="stats-wonder-name">
-                                ★ {cleanCivDisplayText(w.n)}
-                              </span>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="stats-inline-filter-link"
-                                title="点击筛选查看该玩家的全部奇观与伟人"
-                                onClick={() =>
-                                  setWgpPlayerSlot((prev) =>
-                                    prev === w.s ? 'all' : w.s
-                                  )
-                                }
-                              >
-                                <strong>{lbl.primary}</strong>
-                                {lbl.secondary && (
-                                  <span className="stats-sub-cell">
-                                    {lbl.secondary}
-                                  </span>
-                                )}
-                              </button>
-                            </td>
-                            <td className="stats-city-cell">
-                              {w.city || `(${w.x}, ${w.y})`}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <>
+                  {/* 紧凑横向奇观排行条（与右侧伟人榜严格对称，点击即筛选） */}
+                  <div className="stats-gp-rank-strip">
+                    {wonderDynamicRanking.map((item, rankIdx) => {
+                      const lbl = formatPlayerLabel(
+                        item.player,
+                        item.player.slot
+                      );
+                      const isActive = wgpPlayerSlot === item.player.slot;
+                      return (
+                        <button
+                          key={item.player.slot}
+                          type="button"
+                          className={`stats-gp-rank-pill${isActive ? ' is-active' : ''}`}
+                          onClick={() =>
+                            setWgpPlayerSlot((prev) =>
+                              prev === item.player.slot
+                                ? 'all'
+                                : item.player.slot
+                            )
+                          }
+                        >
+                          <span className="stats-gp-rank-num">
+                            #{rankIdx + 1}
+                          </span>
+                          <span className="stats-gp-rank-name">
+                            {lbl.primary}
+                          </span>
+                          <strong className="stats-gp-rank-val">
+                            {item.total}
+                          </strong>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="stats-wgp-scroll-box">
+                    <table className="stats-table stats-wgp-table">
+                      <thead>
+                        <tr>
+                          <th className="col-turn">回合</th>
+                          <th>世界奇观</th>
+                          <th>归属</th>
+                          <th>城市</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredWonders.map((w, i) => {
+                          const lbl = formatPlayerLabel(
+                            playerBySlot.get(w.s),
+                            w.s
+                          );
+                          return (
+                            <tr key={`${w.n}-${w.t}-${i}`}>
+                              <td className="stats-mono-cell col-turn">
+                                <strong>T{w.t}</strong>
+                              </td>
+                              <td>
+                                <span className="stats-wonder-name">
+                                  ★ {cleanCivDisplayText(w.n)}
+                                </span>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="stats-inline-filter-link"
+                                  title="点击筛选查看该玩家的全部奇观与伟人"
+                                  onClick={() =>
+                                    setWgpPlayerSlot((prev) =>
+                                      prev === w.s ? 'all' : w.s
+                                    )
+                                  }
+                                >
+                                  <strong>{lbl.primary}</strong>
+                                  {lbl.secondary && (
+                                    <span className="stats-sub-cell">
+                                      {lbl.secondary}
+                                    </span>
+                                  )}
+                                </button>
+                              </td>
+                              <td className="stats-city-cell">
+                                {w.city || `(${w.x}, ${w.y})`}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
 
