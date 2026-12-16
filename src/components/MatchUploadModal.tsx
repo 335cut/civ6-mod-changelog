@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SAMPLE_MOD_EXPORT_TEXT } from '../data/demo-matches';
 import type {
   MatchDetailItem,
@@ -8,19 +8,25 @@ import type {
 } from '../types/match-stats';
 import {
   createStatsGroupApi,
+  extractModExportsFromLogText,
   loadSavedUploadPasscode,
   parseModExportPayload,
   saveUploadPasscode,
   uploadMatchReportApi,
   VICTORY_TYPE_LABELS,
+  type ExtractedLogMatchItem,
 } from '../utils/match-stats-api';
 import {
   AlertCircleIcon,
   CloseIcon,
+  CopyIcon,
   PlusIcon,
   SparklesIcon,
   UploadIcon,
 } from './Icons';
+
+const CIV6_LUA_LOG_DIR =
+  "%LOCALAPPDATA%\\Firaxis Games\\Sid Meier's Civilization VI\\Logs";
 
 interface MatchUploadModalProps {
   groups: readonly StatsGroup[];
@@ -67,6 +73,10 @@ export const MatchUploadModal: React.FC<MatchUploadModalProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isDraggingLog, setIsDraggingLog] = useState(false);
+  const [logMatches, setLogMatches] = useState<ExtractedLogMatchItem[]>([]);
+  const [selectedLogIdx, setSelectedLogIdx] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -117,6 +127,74 @@ export const MatchUploadModal: React.FC<MatchUploadModalProps> = ({
     }
     return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
   }, [parsedData]);
+
+  const applyRawMatchPayload = (text: string) => {
+    setError(null);
+    setTitle('');
+    setWinningTeam('');
+    setRawText(text);
+  };
+
+  const handleReadClipboard = async () => {
+    setError(null);
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      setError('当前浏览器不支持一键读取剪贴板，请直接点击下方输入框按 Ctrl + V 粘贴。');
+      return;
+    }
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) {
+        setError('剪贴板为空，请先在游戏内按 Ctrl+Shift+T 点击「导出本局战报」。');
+        return;
+      }
+      setLogMatches([]);
+      applyRawMatchPayload(clip);
+      onNotify('已从剪贴板读取战报数据');
+    } catch {
+      setError('浏览器拒绝读取剪贴板权限，请点击输入框后手动按 Ctrl + V 粘贴。');
+    }
+  };
+
+  const handleParseLogFile = async (file: File) => {
+    setError(null);
+    try {
+      const text = await file.text();
+      const extracted = extractModExportsFromLogText(text);
+      if (extracted.length === 0) {
+        // 兼容直接选择仅含单个 JSON 文本的文件
+        const direct = parseModExportPayload(text);
+        if (direct.ok) {
+          setLogMatches([]);
+          applyRawMatchPayload(text);
+          onNotify(`已从「${file.name}」读取战报数据`);
+          return;
+        }
+        setError(
+          `在「${file.name}」中未找到 TPVP_MATCH_V1 战报记录（对局自然结算或在局内按 Ctrl+Shift+T 导出后会自动写入 Lua.log）。`
+        );
+        return;
+      }
+      setLogMatches(extracted);
+      setSelectedLogIdx(0);
+      applyRawMatchPayload(extracted[0].rawPayload);
+      onNotify(
+        extracted.length > 1
+          ? `已从「${file.name}」提取 ${extracted.length} 场战报，默认选中最新一场`
+          : `已从「${file.name}」自动提取本局战报`
+      );
+    } catch {
+      setError(`读取文件「${file.name}」失败，请确认文件未被独占占用。`);
+    }
+  };
+
+  const handleCopyLogDir = async () => {
+    try {
+      await navigator.clipboard.writeText(CIV6_LUA_LOG_DIR);
+      onNotify('已复制日志目录路径，在选文件弹窗地址栏 Ctrl+V 回车即可直达 Lua.log');
+    } catch {
+      onNotify(`日志路径：${CIV6_LUA_LOG_DIR}`);
+    }
+  };
 
   const handleCreateQuickGroup = async () => {
     setError(null);
@@ -249,7 +327,7 @@ export const MatchUploadModal: React.FC<MatchUploadModalProps> = ({
               <span>上传群车战报（Mod 导出解析入库）</span>
             </h2>
             <p className="modal-subtitle">
-              对局结束在游戏内点「导出本局战报」复制战报码，粘贴到这里选一下群和胜方即可 1 秒入库。
+              局内按 <strong>Ctrl+Shift+T</strong> 或左上角 TP 点「导出本局战报」，回到这里点「读取剪贴板」或直接拖入 <code>Lua.log</code> 即可 1 秒解析入库。
             </p>
           </div>
           <button
@@ -264,36 +342,127 @@ export const MatchUploadModal: React.FC<MatchUploadModalProps> = ({
 
         <form onSubmit={(e) => void handleSubmitCloud(e)} className="modal-form">
           <div className="modal-body">
-            {/* 步骤 1：粘贴战报数据 */}
-            <div className="form-field">
+            {/* 步骤 1：粘贴战报数据 / 读取剪贴板 / 拖入 Lua.log */}
+            <div
+              className={`form-field stats-import-zone${isDraggingLog ? ' is-dragging' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingLog(true);
+              }}
+              onDragLeave={() => setIsDraggingLog(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDraggingLog(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) {
+                  void handleParseLogFile(file);
+                }
+              }}
+            >
               <div className="stats-label-bar">
                 <span className="form-label">
-                  1. 粘贴 Mod 导出战报码 <span className="required-star">*</span>
+                  1. 导入战报码或读取 Lua.log{' '}
+                  <span className="required-star">*</span>
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setError(null);
-                    setTitle('');
-                    setWinningTeam('');
-                    setRawText(SAMPLE_MOD_EXPORT_TEXT);
-                  }}
-                >
-                  <SparklesIcon size={13} />
-                  <span>填入示例战报测试</span>
-                </button>
+                <div className="stats-import-btns">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void handleReadClipboard()}
+                    title="直接读取剪贴板中的战报码，无需手动 Ctrl+V"
+                  >
+                    <CopyIcon size={12} />
+                    <span>读取剪贴板</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="从文明 6 日志文件 Lua.log 中自动扫描并提取最新战报"
+                  >
+                    <UploadIcon size={12} />
+                    <span>读取 Lua.log</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setLogMatches([]);
+                      applyRawMatchPayload(SAMPLE_MOD_EXPORT_TEXT);
+                    }}
+                  >
+                    <SparklesIcon size={13} />
+                    <span>示例测试</span>
+                  </button>
+                </div>
               </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".log,.txt,.json"
+                className="sr-only-honeypot"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) {
+                    void handleParseLogFile(file);
+                  }
+                }}
+              />
+
               <textarea
                 className="form-textarea form-input-mono"
                 rows={4}
-                placeholder="Ctrl + V 粘贴从游戏内复制的 TPVP_MATCH_V1:{...} 战报字符串"
+                placeholder="Ctrl + V 粘贴战报码，或直接把文明 6 的 Lua.log 拖拽到此区域自动提取"
                 value={rawText}
                 onChange={(e) => {
                   setError(null);
                   setRawText(e.target.value);
                 }}
               />
+
+              <div className="stats-log-hint-row">
+                <span>
+                  日志目录：<code>{CIV6_LUA_LOG_DIR}\Lua.log</code>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void handleCopyLogDir()}
+                >
+                  复制日志目录路径
+                </button>
+              </div>
+
+              {logMatches.length > 1 && (
+                <div className="stats-log-picker">
+                  <span className="form-hint">
+                    在 Lua.log 中检测到 {logMatches.length} 场战报，可切换选择：
+                  </span>
+                  <select
+                    className="form-select"
+                    value={String(selectedLogIdx)}
+                    onChange={(e) => {
+                      const nextIdx = Number(e.target.value);
+                      const picked = logMatches[nextIdx];
+                      if (picked) {
+                        setSelectedLogIdx(nextIdx);
+                        applyRawMatchPayload(picked.rawPayload);
+                      }
+                    }}
+                  >
+                    {logMatches.map((item, idx) => (
+                      <option key={`${item.parsed.id}-${item.lineNumber}`} value={String(idx)}>
+                        {idx === 0 ? '[最新] ' : ''}
+                        {item.parsed.title}（{item.parsed.players.length}人 · T
+                        {item.parsed.totalTurns} · 第 {item.lineNumber} 行）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {parsedResult && !parsedResult.ok && (
                 <span className="bl-openid-mini-err">{parsedResult.error}</span>
               )}
@@ -302,7 +471,7 @@ export const MatchUploadModal: React.FC<MatchUploadModalProps> = ({
                   已解析成功：<strong>{parsedData.players.length} 名玩家</strong> ·{' '}
                   <strong>T{parsedData.totalTurns}</strong> 回合 ·{' '}
                   <strong>{parsedData.turns.length}</strong> 个曲线采样点 ·{' '}
-                  <strong>{parsedData.mods.length}</strong> 个 Mod
+                  <strong>{parsedData.mods.length}</strong> 个社区 Mod
                   {parsedData.mapScript ? ` · 地图：${parsedData.mapScript}` : ''}
                 </div>
               )}

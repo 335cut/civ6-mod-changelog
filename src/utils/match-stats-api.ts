@@ -486,6 +486,51 @@ export function parseModExportPayload(rawText: string): {
   };
 }
 
+export interface ExtractedLogMatchItem {
+  rawPayload: string;
+  parsed: ParsedModMatchPayload;
+  lineNumber: number;
+}
+
+/**
+ * 从文明 6 的 Lua.log（或导出的纯文本）中自动提取全部有效 TPVP_MATCH_V1 战报记录（按最新优先排序）
+ */
+export function extractModExportsFromLogText(
+  logText: string
+): ExtractedLogMatchItem[] {
+  const lines = logText.split(/\r?\n/);
+  const found: ExtractedLogMatchItem[] = [];
+  const seenKeys = new Map<string, number>();
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const markerIdx = line.indexOf('TPVP_MATCH_V1:');
+    if (markerIdx < 0) {
+      continue;
+    }
+    const rawPayload = line.slice(markerIdx).trim();
+    const res = parseModExportPayload(rawPayload);
+    if (!res.ok || !res.data) {
+      continue;
+    }
+    const dedupKey = `${res.data.id}::T${res.data.totalTurns}::P${res.data.players.length}`;
+    const existingIdx = seenKeys.get(dedupKey);
+    const entry: ExtractedLogMatchItem = {
+      rawPayload,
+      parsed: res.data,
+      lineNumber: i + 1,
+    };
+    if (existingIdx !== undefined) {
+      found[existingIdx] = entry;
+    } else {
+      seenKeys.set(dedupKey, found.length);
+      found.push(entry);
+    }
+  }
+
+  return found.reverse();
+}
+
 /**
  * 在纯前端本地（演示模式 / 离线预览）从对局列表动态聚合与云端 D1 完全一致的统计总览
  */
