@@ -1,8 +1,10 @@
 import type {
   MapReplayCityEvent,
+  MapReplayCityState,
   MapReplayCombatEvent,
   MapReplayLuxury,
   MapReplayTerritoryFrame,
+  MapReplayUnitTrack,
   MatchDetailItem,
   MatchMapReplay,
   StatsGroup,
@@ -255,7 +257,181 @@ function buildDemoVerticalContinentReplay(
     }
   }
 
-  return { w, h, t: rle, lux, spawns, cities, frames, combats };
+  // 6. 生成蜿蜒河流（稀疏边掩码 [plotIdx, mask]）
+  const riv: number[] = [];
+  const riverPaths: Array<Array<[number, number, number]>> = [
+    [[23, 24, 1], [23, 23, 2], [24, 22, 1], [24, 21, 2], [25, 20, 1], [25, 19, 4], [24, 18, 2]],
+    [[34, 25, 4], [33, 24, 2], [33, 23, 1], [34, 22, 2], [35, 21, 1], [36, 20, 2]],
+    [[18, 14, 1], [18, 13, 2], [19, 12, 1], [19, 11, 2], [20, 10, 4], [19, 9, 2]],
+    [[32, 13, 4], [31, 12, 2], [32, 11, 1], [32, 10, 2], [33, 9, 1]],
+  ];
+  for (const seg of riverPaths) {
+    for (const [rx, ry, mask] of seg) {
+      riv.push(ry * w + rx, mask);
+    }
+  }
+
+  // 7. 部落村庄与城邦
+  const huts: Array<[number, number, number]> = [
+    [20, 25, 9],
+    [28, 25, 12],
+    [16, 22, 15],
+    [37, 25, 14],
+    [22, 19, 19],
+    [32, 19, 22],
+    [17, 16, 16],
+    [36, 17, 18],
+    [27, 11, 21],
+    [20, 32, 0],
+    [38, 8, 0],
+    [13, 19, 0],
+  ];
+  const cs: MapReplayCityState[] = [
+    { x: 14, y: 20, n: '日内瓦' },
+    { x: 39, y: 19, n: '奥克兰' },
+    { x: 26, y: 34, n: '波洛尼亚' },
+    { x: 26, y: 4, n: '瓦莱塔' },
+    { x: 15, y: 30, n: '库马西' },
+    { x: 38, y: 9, n: '桑给巴尔' },
+  ];
+
+  // 8. 生成 CIVGG 标志性全员单位逐回合走位折线（Unit paths：侦察兵探路 + 开拓者迁徙 + 骑兵/近战前线推进 + 蛮族）
+  const buildWalkPath = (
+    startTurn: number,
+    waypoints: ReadonlyArray<[number, number]>,
+    stepEveryTurns = 2
+  ): number[] => {
+    const out: number[] = [];
+    let t = startTurn;
+    let [cx, cy] = waypoints[0];
+    out.push(t, cx, cy);
+    for (let wi = 1; wi < waypoints.length; wi += 1) {
+      const [tx, ty] = waypoints[wi];
+      let guard = 0;
+      while ((cx !== tx || cy !== ty) && guard < 40 && t < maxTurn) {
+        guard += 1;
+        t = Math.min(maxTurn, t + stepEveryTurns);
+        if (cx < tx) cx += 1;
+        else if (cx > tx) cx -= 1;
+        if (cy < ty) cy += 1;
+        else if (cy > ty) cy -= 1;
+        out.push(t, cx, cy);
+      }
+    }
+    return out;
+  };
+
+  const units: MapReplayUnitTrack[] = [];
+  for (const p of activePresets) {
+    const isNorth = p.y > 19;
+    const dirY = isNorth ? -1 : 1;
+    // 开局初始棒子（近战）绕首都探路
+    units.push({
+      s: p.s,
+      r: 'M',
+      b: 1,
+      e: 0,
+      p: buildWalkPath(
+        1,
+        [
+          [p.x, p.y],
+          [Math.max(13, Math.min(40, p.x - 3)), Math.max(4, Math.min(34, p.y + dirY * 2))],
+          [Math.max(13, Math.min(40, p.x + 2)), Math.max(4, Math.min(34, p.y + dirY * 4))],
+          [Math.max(13, Math.min(40, p.x + 1)), Math.max(4, Math.min(34, p.y + dirY * 3))],
+        ],
+        2
+      ),
+    });
+    // 早期侦察兵长距离拉线探图踩村庄（CIVGG 标志性蜿蜒路径）
+    units.push({
+      s: p.s,
+      r: 'S',
+      b: 4,
+      e: 0,
+      p: buildWalkPath(
+        4,
+        [
+          [p.x, p.y],
+          [Math.max(13, Math.min(40, p.x + (p.s % 2 === 0 ? -5 : 5))), Math.max(5, Math.min(33, p.y + dirY * 3))],
+          [Math.max(13, Math.min(40, p.x + (p.s % 2 === 0 ? -3 : 4))), 19],
+          [Math.max(13, Math.min(40, p.x + (p.s % 2 === 0 ? 4 : -4))), Math.max(6, Math.min(32, 19 + dirY * 2))],
+        ],
+        2
+      ),
+    });
+    // 开拓者从首都走到 2 城 / 3 城坐标
+    if (p.exp[0]) {
+      const [ex, ey, , et] = p.exp[0];
+      const startT = Math.max(8, et - 6);
+      units.push({
+        s: p.s,
+        r: 'T',
+        b: startT,
+        e: et,
+        p: buildWalkPath(startT, [[p.x, p.y], [ex, ey]], 1),
+      });
+    }
+    // 建造者
+    units.push({
+      s: p.s,
+      r: 'B',
+      b: 14,
+      e: 40,
+      p: buildWalkPath(14, [[p.x, p.y], [p.x + 1, p.y], [p.x, p.y + dirY]], 3),
+    });
+    // 中期主力骑兵与远程前压中路战线
+    if (maxTurn >= 30) {
+      units.push({
+        s: p.s,
+        r: 'C',
+        b: 28,
+        e: 0,
+        p: buildWalkPath(
+          28,
+          [
+            [p.x, p.y],
+            [Math.round((p.x + 27) / 2), isNorth ? 21 : 17],
+            [isNorth ? 28 : 26, isNorth ? 17 : 18],
+          ],
+          3
+        ),
+      });
+      units.push({
+        s: p.s,
+        r: 'R',
+        b: 32,
+        e: 0,
+        p: buildWalkPath(
+          32,
+          [
+            [p.x, p.y],
+            [Math.max(14, Math.min(39, p.x + (isNorth ? 1 : -1))), isNorth ? 20 : 18],
+          ],
+          3
+        ),
+      });
+    }
+  }
+  // 蛮族斥候与营地巡逻
+  units.push(
+    { s: 0, r: 'S', b: 3, e: 26, p: buildWalkPath(3, [[14, 24], [18, 23], [16, 20]], 2) },
+    { s: 0, r: 'M', b: 6, e: 34, p: buildWalkPath(6, [[39, 15], [36, 16], [38, 13]], 3) }
+  );
+
+  return {
+    w,
+    h,
+    t: rle,
+    riv,
+    huts,
+    cs,
+    lux,
+    spawns,
+    cities,
+    frames,
+    combats,
+    units,
+  };
 }
 
 /**

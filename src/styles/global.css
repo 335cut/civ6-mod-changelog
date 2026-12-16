@@ -4482,6 +4482,418 @@ button {
   font-weight: 600;
 }
 
+/* CIVGG 风格全屏缩放战术复盘控制台 */
+.civgg-replay-shell {
+  border: 1px solid #262b36;
+  border-radius: var(--radius-md);
+  background: #101319;
+  color: #e4e4e7;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.civgg-replay-shell.is-fullscreen {
+  border-radius: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+.civgg-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: #161a22;
+  border-bottom: 1px solid #272c38;
+}
+
+.civgg-playback-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.civgg-tools-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.civgg-icon-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #303746;
+  background: #1e2430;
+  color: #e4e4e7;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.civgg-icon-btn:hover:not(:disabled) {
+  background: #2b3344;
+  border-color: #4b556b;
+}
+
+.civgg-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.civgg-icon-btn.is-primary {
+  background: #d97706;
+  border-color: #f59e0b;
+  color: #ffffff;
+}
+
+.civgg-icon-btn.is-primary:hover {
+  background: #b45309;
+}
+
+.civgg-reset-btn {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.civgg-turn-badge {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  color: #d4d4d8;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.civgg-turn-badge strong {
+  color: #fbbf24;
+  font-size: 0.96rem;
+}
+
+.civgg-turn-max {
+  color: #71717a;
+  font-size: 0.76rem;
+}
+
+.civgg-turn-slider {
+  flex: 1;
+  min-width: 110px;
+  accent-color: #f59e0b;
+  cursor: pointer;
+}
+
+.civgg-speed-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #a1a1aa;
+}
+
+.civgg-speed-select {
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid #303746;
+  background: #1e2430;
+  color: #f4f4f5;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.civgg-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: #d4d4d8;
+  cursor: pointer;
+  user-select: none;
+}
+
+.civgg-check-pill input {
+  accent-color: #f59e0b;
+}
+
+.civgg-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.civgg-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  flex: 1;
+  min-height: 0;
+}
+
+.civgg-canvas-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #091423;
+}
+
+.civgg-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  cursor: crosshair;
+  flex: 1;
+}
+
+.civgg-canvas.is-grabbable {
+  cursor: grab;
+}
+
+.civgg-canvas.is-grabbing {
+  cursor: grabbing;
+}
+
+.civgg-inspector-bar {
+  padding: 8px 12px;
+  background: #131720;
+  border-top: 1px solid #242936;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  color: #cbd5e1;
+  min-height: 36px;
+}
+
+.civgg-inspector-tip {
+  color: #94a3b8;
+  font-size: 0.74rem;
+}
+
+.civgg-vis-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+  font-size: 0.71rem;
+  font-weight: 600;
+}
+
+.civgg-unit-tag {
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.civgg-vision-sidebar {
+  background: #141821;
+  border-left: 1px solid #262b36;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 640px;
+}
+
+.civgg-replay-shell.is-fullscreen .civgg-vision-sidebar {
+  max-height: none;
+}
+
+.civgg-sidebar-title {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+
+.civgg-vision-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.civgg-vision-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e4e4e7;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.civgg-vision-row:hover {
+  background: #1d2330;
+}
+
+.civgg-vision-row.is-active {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.civgg-vision-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.civgg-vision-swatch.is-whole {
+  background: linear-gradient(135deg, #22c55e 0%, #3b82f6 50%, #f59e0b 100%);
+}
+
+.civgg-vision-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.civgg-vision-name {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: #f4f4f5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.civgg-vision-sub {
+  font-size: 0.69rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.civgg-vision-team {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.civgg-teammate-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border-top: 1px solid #242936;
+  border-bottom: 1px solid #242936;
+  font-size: 0.76rem;
+  color: #d4d4d8;
+  cursor: pointer;
+  user-select: none;
+}
+
+.civgg-teammate-toggle.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.civgg-teammate-toggle input {
+  accent-color: #f59e0b;
+}
+
+.civgg-map-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.civgg-key-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: #9ca3af;
+}
+
+.civgg-key-grid span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.civgg-key-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.civgg-key-dot.is-city {
+  background: #3b82f6;
+  border: 1.5px solid #fde047;
+}
+
+.civgg-key-dot.is-hut {
+  background: rgba(250, 204, 21, 0.35);
+  border: 1.5px solid #fde047;
+}
+
+.civgg-key-dot.is-cs {
+  background: #1f2937;
+  border: 1.5px solid #e5e7eb;
+}
+
+.civgg-key-dot.is-lux {
+  background: #e879f9;
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+
+.civgg-key-sq {
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+  background: #22c55e;
+  border: 1px solid #0b1120;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.civgg-key-line {
+  width: 14px;
+  height: 2px;
+  background: #f59e0b;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .civgg-main-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .civgg-vision-sidebar {
+    border-left: none;
+    border-top: 1px solid #262b36;
+    max-height: none;
+  }
+}
+
 /* ==================== 响应式适配 ==================== */
 
 @media (max-width: 1180px) {

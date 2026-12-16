@@ -96,13 +96,15 @@ export const MatchDetailView: React.FC<MatchDetailViewProps> = ({
         </div>
       </div>
 
-      {/* 2D 战术复盘地图（一期：高清六边形底图 / 出生点与奢侈 / 领土扩张回放 / 坐城攻城路线 / PVP 交火热点） */}
+      {/* 2D 战术复盘地图（CIVGG 级：单位走位折线 / 玩家与队友真实战争迷雾视角 / 河流村庄城邦 / 领土演变 / PVP 交火热点） */}
       <div className="bl-panel-card">
         <div className="bl-panel-head">
           <div>
-            <h3 className="bl-panel-title">2D 战术复盘地图（领土演变 · 坐城路线 · PVP 交火热点）</h3>
+            <h3 className="bl-panel-title">
+              2D 战术复盘地图（CIVGG 级 · 单位路径 · 视野迷雾 · 交火热点）
+            </h3>
             <p className="bl-panel-sub">
-              拖动时间轴回放全场领土扩张、出生点与奢侈分布、城池开拓/易主路线，以及主要文明间 PVP 战斗热力与进攻箭头。
+              支持逐回合播放全员单位走位路径、滚轮缩放拖拽与全屏复盘，右侧可切换任意玩家及队友的真实战争迷雾视角（反开图侦察）。
             </p>
           </div>
         </div>

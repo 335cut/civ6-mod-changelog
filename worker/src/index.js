@@ -1444,7 +1444,7 @@ async function handleCreateFeedback(request, env, allowedOrigin) {
 
 /* ==================== 群车数据统计（Cloudflare D1 云端引擎） ==================== */
 
-const STATS_MAX_PAYLOAD_BYTES = 524_288; // 512 KB（含 2D 战术复盘地图与 PVP 战斗热点）
+const STATS_MAX_PAYLOAD_BYTES = 1_048_576; // 1 MB（支持 CIVGG 级全单位路径 + 战争迷雾视野回放）
 const STATS_WRITE_MAX_REQUESTS = 12;
 const ipStatsWriteHistory = new Map();
 let statsSchemaInitialized = false;
@@ -1862,7 +1862,83 @@ function sanitizeIncomingMatch(body) {
           return out;
         });
 
-      replay = { w, h, t: terrainStr, lux, spawns, cities, frames, combats };
+      // 河流、部落村庄、城邦、单位移动路径与战争迷雾视野流
+      const rawRiv = Array.isArray(rr.riv) ? rr.riv : [];
+      const riv = [];
+      for (let ri = 0; ri + 1 < rawRiv.length && riv.length < 12_000; ri += 2) {
+        const idx = toSafeNum(rawRiv[ri], 0, maxIdx, 0);
+        const mask = toSafeNum(rawRiv[ri + 1], 0, 7, 0);
+        if (mask > 0) riv.push(idx, mask);
+      }
+
+      const huts = (Array.isArray(rr.huts) ? rr.huts : [])
+        .slice(0, 120)
+        .filter((hItem) => Array.isArray(hItem) && hItem.length >= 2)
+        .map((hItem) => [
+          toSafeNum(hItem[0], 0, w - 1, 0),
+          toSafeNum(hItem[1], 0, h - 1, 0),
+          toSafeNum(hItem[2] ?? 0, 0, 1500, 0),
+        ]);
+
+      const cs = (Array.isArray(rr.cs) ? rr.cs : []).slice(0, 48).map((item) => ({
+        x: toSafeNum(item?.x, 0, w - 1, 0),
+        y: toSafeNum(item?.y, 0, h - 1, 0),
+        n: sanitizeText(String(item?.n ?? ''), 32) || '城邦',
+      }));
+
+      const units = [];
+      let totalUnitSteps = 0;
+      for (const rawU of (Array.isArray(rr.units) ? rr.units : []).slice(0, 480)) {
+        const rawP = Array.isArray(rawU?.p) ? rawU.p : [];
+        const p = [];
+        for (let pi = 0; pi + 2 < rawP.length && totalUnitSteps < 18_000; pi += 3) {
+          p.push(
+            toSafeNum(rawP[pi], 1, 1500, 0),
+            toSafeNum(rawP[pi + 1], 0, w - 1, 0),
+            toSafeNum(rawP[pi + 2], 0, h - 1, 0)
+          );
+          totalUnitSteps += 1;
+        }
+        if (p.length >= 3) {
+          units.push({
+            s: toSafeNum(rawU?.s, 0, 64, 0),
+            r: sanitizeText(String(rawU?.r ?? 'O'), 2) || 'O',
+            b: toSafeNum(rawU?.b ?? p[0], 1, 1500, 0),
+            e: toSafeNum(rawU?.e ?? 0, 0, 1500, 0),
+            p,
+          });
+        }
+      }
+
+      const vis = {};
+      if (rr.vis && typeof rr.vis === 'object' && !Array.isArray(rr.vis)) {
+        for (const [slotKey, stream] of Object.entries(rr.vis).slice(0, 24)) {
+          if (!Array.isArray(stream)) continue;
+          const clean = [];
+          for (let vi = 0; vi < stream.length && vi < 12_000; vi += 1) {
+            clean.push(toSafeNum(stream[vi], 0, maxIdx > 1500 ? maxIdx : 1500, 0));
+          }
+          if (clean.length >= 2) {
+            vis[sanitizeText(slotKey, 8)] = clean;
+          }
+        }
+      }
+
+      replay = {
+        w,
+        h,
+        t: terrainStr,
+        ...(riv.length > 0 ? { riv } : {}),
+        ...(huts.length > 0 ? { huts } : {}),
+        ...(cs.length > 0 ? { cs } : {}),
+        lux,
+        spawns,
+        cities,
+        frames,
+        combats,
+        ...(units.length > 0 ? { units } : {}),
+        ...(Object.keys(vis).length > 0 ? { vis } : {}),
+      };
     }
   }
 
@@ -2447,7 +2523,7 @@ async function handleStatsRoutes(request, env, allowedOrigin, url, normalizedPat
     const contentLength = Number(request.headers.get('Content-Length') || '0');
     if (contentLength > STATS_MAX_PAYLOAD_BYTES) {
       return jsonResponse(
-        { ok: false, error: '战报体积超过 512KB 上限，请检查数据是否损坏。' },
+        { ok: false, error: '战报体积超过 1MB 上限，请检查数据是否损坏。' },
         413,
         allowedOrigin
       );

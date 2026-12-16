@@ -1,9 +1,11 @@
 import type {
   LeaderLeaderboardItem,
   MapReplayCityEvent,
+  MapReplayCityState,
   MapReplayCombatEvent,
   MapReplayLuxury,
   MapReplayTerritoryFrame,
+  MapReplayUnitTrack,
   MatchDetailItem,
   MatchMapReplay,
   MatchModItem,
@@ -585,7 +587,109 @@ export function parseModExportPayload(rawText: string): {
           return out;
         });
 
-      replay = { w, h, t: tStr, lux, spawns, cities, frames, combats };
+      // 河流稀疏数组 [plotIndex, mask, ...]
+      const rawRiv = Array.isArray(rr.riv) ? rr.riv : [];
+      const riv: number[] = [];
+      for (let ri = 0; ri + 1 < rawRiv.length && riv.length < 12_000; ri += 2) {
+        const idx = Math.max(0, Math.min(maxIdx, safeNum(rawRiv[ri], 0, 0)));
+        const mask = safeNum(rawRiv[ri + 1], 0, 0) & 7;
+        if (mask > 0) riv.push(idx, mask);
+      }
+
+      // 部落村庄 [x, y, clearedTurn][]
+      const huts: Array<[number, number, number]> = (
+        Array.isArray(rr.huts) ? rr.huts : []
+      )
+        .slice(0, 120)
+        .filter((hItem) => Array.isArray(hItem) && hItem.length >= 2)
+        .map((hItem) => {
+          const arr = hItem as unknown[];
+          return [
+            Math.max(0, Math.min(w - 1, safeNum(arr[0], 0, 0))),
+            Math.max(0, Math.min(h - 1, safeNum(arr[1], 0, 0))),
+            Math.max(0, safeNum(arr[2] ?? 0, 0, 0)),
+          ];
+        });
+
+      // 城邦坐标
+      const cs: MapReplayCityState[] = (Array.isArray(rr.cs) ? rr.cs : [])
+        .slice(0, 48)
+        .map((item) => {
+          const obj = (item && typeof item === 'object' ? item : {}) as Record<
+            string,
+            unknown
+          >;
+          return {
+            x: Math.max(0, Math.min(w - 1, safeNum(obj.x, 0, 0))),
+            y: Math.max(0, Math.min(h - 1, safeNum(obj.y, 0, 0))),
+            n: String(obj.n ?? '').trim().slice(0, 32) || '城邦',
+          };
+        });
+
+      // 单位完整移动轨迹（CIVGG Unit paths）
+      const units: MapReplayUnitTrack[] = [];
+      let totalSteps = 0;
+      for (const rawU of (Array.isArray(rr.units) ? rr.units : []).slice(0, 480)) {
+        const obj = (rawU && typeof rawU === 'object' ? rawU : {}) as Record<
+          string,
+          unknown
+        >;
+        const rawP = Array.isArray(obj.p) ? obj.p : [];
+        const p: number[] = [];
+        for (
+          let pi = 0;
+          pi + 2 < rawP.length && totalSteps < 18_000;
+          pi += 3
+        ) {
+          p.push(
+            Math.max(1, safeNum(rawP[pi], 1, 0)),
+            Math.max(0, Math.min(w - 1, safeNum(rawP[pi + 1], 0, 0))),
+            Math.max(0, Math.min(h - 1, safeNum(rawP[pi + 2], 0, 0)))
+          );
+          totalSteps += 1;
+        }
+        if (p.length >= 3) {
+          units.push({
+            s: Math.max(0, safeNum(obj.s, 0, 0)),
+            r: String(obj.r ?? 'O').trim().slice(0, 2) || 'O',
+            b: Math.max(1, safeNum(obj.b ?? p[0], 1, 0)),
+            e: Math.max(0, safeNum(obj.e ?? 0, 0, 0)),
+            p,
+          });
+        }
+      }
+
+      // 各玩家逐回合新探索迷雾流
+      const vis: Record<string, number[]> = {};
+      if (rr.vis && typeof rr.vis === 'object' && !Array.isArray(rr.vis)) {
+        const rawVis = rr.vis as Record<string, unknown>;
+        for (const [slotKey, stream] of Object.entries(rawVis).slice(0, 24)) {
+          if (!Array.isArray(stream)) continue;
+          const cleanStream: number[] = [];
+          for (let vi = 0; vi < stream.length && vi < 12_000; vi += 1) {
+            cleanStream.push(Math.max(0, safeNum(stream[vi], 0, 0)));
+          }
+          if (cleanStream.length >= 2) {
+            vis[slotKey] = cleanStream;
+          }
+        }
+      }
+
+      replay = {
+        w,
+        h,
+        t: tStr,
+        riv: riv.length > 0 ? riv : undefined,
+        huts: huts.length > 0 ? huts : undefined,
+        cs: cs.length > 0 ? cs : undefined,
+        lux,
+        spawns,
+        cities,
+        frames,
+        combats,
+        units: units.length > 0 ? units : undefined,
+        vis: Object.keys(vis).length > 0 ? vis : undefined,
+      };
     }
   }
 
