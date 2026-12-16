@@ -2843,6 +2843,192 @@ button {
   gap: 12px;
 }
 
+.bl-roster-head-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 黑名单紧凑表格模式：高密度一屏展示 10 条，左侧风险竖条一目了然 */
+.bl-roster-table {
+  white-space: normal;
+}
+
+.bl-roster-table th {
+  white-space: nowrap;
+}
+
+.bl-roster-row td:first-child {
+  border-left: 3px solid transparent;
+}
+
+.bl-roster-row.is-high td:first-child {
+  border-left-color: var(--type-fixed-fg);
+}
+
+.bl-roster-row.is-medium td:first-child {
+  border-left-color: var(--type-balanced-fg);
+}
+
+.bl-roster-row.is-low td:first-child {
+  border-left-color: var(--type-changed-fg);
+}
+
+.bl-td-identity {
+  min-width: 225px;
+  white-space: nowrap;
+}
+
+.bl-td-id-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bl-td-alias {
+  margin-top: 3px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: normal;
+  max-width: 260px;
+}
+
+.bl-td-tags {
+  min-width: 118px;
+}
+
+.bl-td-reason {
+  min-width: 240px;
+  max-width: 440px;
+}
+
+.bl-td-reason-main {
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  line-height: 1.48;
+  word-break: break-word;
+}
+
+.bl-td-note {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--text-faint);
+  line-height: 1.4;
+}
+
+.bl-td-meta {
+  white-space: nowrap;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.bl-td-date {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--text-faint);
+}
+
+/* 黑名单双列卡片网格模式：充分利用宽屏空间，不再单列浪费右侧空白 */
+.bl-roster-list.bl-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bl-roster-grid .bl-roster-item {
+  padding: 12px 14px;
+  height: 100%;
+}
+
+/* 黑名单底部分页条 */
+.bl-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.bl-pagination-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.bl-page-size-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bl-page-size-btn {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.bl-page-size-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.bl-pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bl-page-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bl-page-num-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.bl-page-num-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.bl-page-num-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .bl-roster-list.bl-roster-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .bl-empty-roster {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-md);

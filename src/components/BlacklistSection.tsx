@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BLACKLIST_TAG_MAP,
   BLACKLIST_TAGS,
@@ -122,6 +122,9 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<BlacklistTagId | 'all'>('all');
+  const [rosterViewMode, setRosterViewMode] = useState<'table' | 'grid'>('table');
+  const [rosterPageSize, setRosterPageSize] = useState<10 | 20>(10);
+  const [rosterPage, setRosterPage] = useState<number>(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // 当有真实 URL/手动查房数据时，自动退出模拟预览模式
@@ -228,6 +231,27 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
       return inId || inAlias || inReason || inNote || inTag;
     });
   }, [entries, searchQuery, selectedTag]);
+
+  // 搜索或切换标签 / 每页条数时自动回到第 1 页
+  useEffect(() => {
+    setRosterPage(1);
+  }, [searchQuery, selectedTag, rosterPageSize]);
+
+  const totalRosterPages = Math.max(
+    1,
+    Math.ceil(filteredEntries.length / rosterPageSize)
+  );
+  const safeRosterPage = Math.min(rosterPage, totalRosterPages);
+  const pagedRosterEntries = useMemo(() => {
+    const start = (safeRosterPage - 1) * rosterPageSize;
+    return filteredEntries.slice(start, start + rosterPageSize);
+  }, [filteredEntries, rosterPageSize, safeRosterPage]);
+  const rosterStartIndex =
+    filteredEntries.length === 0 ? 0 : (safeRosterPage - 1) * rosterPageSize + 1;
+  const rosterEndIndex = Math.min(
+    filteredEntries.length,
+    safeRosterPage * rosterPageSize
+  );
 
   const handleSubmitBulkCheck = (event: React.FormEvent) => {
     event.preventDefault();
@@ -970,6 +994,27 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
               以永久 SteamID64 / Epic ID 为核验依据，并严格经过人工证据核实，谨防局域网套皮误伤。
             </p>
           </div>
+
+          {filteredEntries.length > 0 && (
+            <div className="bl-roster-head-tools">
+              <div className="stats-subtabs" role="group" aria-label="切换名录展示方式">
+                <button
+                  type="button"
+                  className={`cmp-mode-btn${rosterViewMode === 'table' ? ' is-active' : ''}`}
+                  onClick={() => setRosterViewMode('table')}
+                >
+                  紧凑表格
+                </button>
+                <button
+                  type="button"
+                  className={`cmp-mode-btn${rosterViewMode === 'grid' ? ' is-active' : ''}`}
+                  onClick={() => setRosterViewMode('grid')}
+                >
+                  双列卡片
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="bl-roster-controls">
@@ -1074,116 +1119,309 @@ export const BlacklistSection: React.FC<BlacklistSectionProps> = ({
             </button>
           </div>
         ) : (
-          <ul className="bl-roster-list">
-            {filteredEntries.map((entry) => {
-              const severity = getHighestSeverity(entry.tags);
-              const profileUrl = getSteamProfileUrl(
-                entry.networkId,
-                entry.platform
-              );
-
-              return (
-                <li
-                  key={entry.id}
-                  className={`bl-roster-item is-${severity}`}
-                >
-                  <div className="bl-roster-main">
-                    <div className="bl-result-identity">
-                      <span className="bl-platform-tag">
-                        {entry.platform.toUpperCase()}
-                      </span>
-                      <code className="bl-id-code">{entry.networkId}</code>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm bl-mini-btn"
-                        title="复制账号 ID"
-                        onClick={() =>
-                          void handleCopyText(
-                            entry.networkId,
-                            `roster-${entry.id}`,
-                            `已复制账号 ID：${entry.networkId}`
-                          )
-                        }
-                      >
-                        {copiedId === `roster-${entry.id}` ? (
-                          <CheckIcon size={13} />
-                        ) : (
-                          <CopyIcon size={13} />
-                        )}
-                      </button>
-                      {profileUrl && (
-                        <a
-                          href={profileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="bl-steam-link"
+          <>
+            {rosterViewMode === 'table' ? (
+              <div className="stats-table-wrap bl-roster-table-wrap">
+                <table className="stats-table bl-roster-table">
+                  <thead>
+                    <tr>
+                      <th>账号 ID & 曾用名</th>
+                      <th>违规标签</th>
+                      <th>违规说明与备注</th>
+                      <th>核实 / 更新</th>
+                      {isAdmin && <th className="col-actions">操作</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedRosterEntries.map((entry) => {
+                      const severity = getHighestSeverity(entry.tags);
+                      const profileUrl = getSteamProfileUrl(
+                        entry.networkId,
+                        entry.platform
+                      );
+                      return (
+                        <tr
+                          key={entry.id}
+                          className={`bl-roster-row is-${severity}`}
                         >
-                          <span>Steam 主页</span>
-                          <ExternalLinkIcon size={12} />
-                        </a>
-                      )}
-                      {entry.aliases.length > 0 && (
-                        <span className="bl-alias-inline">
-                          曾用名：{entry.aliases.join(' / ')}
-                        </span>
-                      )}
-                    </div>
+                          <td className="bl-td-identity">
+                            <div className="bl-td-id-line">
+                              <span className="bl-platform-tag">
+                                {entry.platform.toUpperCase()}
+                              </span>
+                              <code className="bl-id-code">
+                                {entry.networkId}
+                              </code>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm bl-mini-btn"
+                                title="复制账号 ID"
+                                onClick={() =>
+                                  void handleCopyText(
+                                    entry.networkId,
+                                    `roster-${entry.id}`,
+                                    `已复制账号 ID：${entry.networkId}`
+                                  )
+                                }
+                              >
+                                {copiedId === `roster-${entry.id}` ? (
+                                  <CheckIcon size={12} />
+                                ) : (
+                                  <CopyIcon size={12} />
+                                )}
+                              </button>
+                              {profileUrl && (
+                                <a
+                                  href={profileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="stats-mini-link"
+                                  title="打开 Steam 主页"
+                                >
+                                  <ExternalLinkIcon size={12} />
+                                </a>
+                              )}
+                            </div>
+                            {entry.aliases.length > 0 && (
+                              <div className="bl-td-alias">
+                                曾用名：{entry.aliases.join(' / ')}
+                              </div>
+                            )}
+                          </td>
 
-                    <div className="bl-tag-list">
-                      {entry.tags.map((tagId) => {
-                        const meta = BLACKLIST_TAG_MAP[tagId];
-                        if (!meta) {
-                          return null;
-                        }
-                        return (
-                          <span
-                            key={tagId}
-                            className={`bl-tag-badge is-${meta.severity}`}
-                          >
-                            {meta.label}
+                          <td className="bl-td-tags">
+                            <div className="bl-tag-list">
+                              {entry.tags.map((tagId) => {
+                                const meta = BLACKLIST_TAG_MAP[tagId];
+                                if (!meta) return null;
+                                return (
+                                  <span
+                                    key={tagId}
+                                    className={`bl-tag-badge is-${meta.severity}`}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </td>
+
+                          <td className="bl-td-reason">
+                            <div className="bl-td-reason-main">
+                              {entry.reason}
+                            </div>
+                            {entry.evidenceNote && (
+                              <div className="bl-td-note">
+                                备注：{entry.evidenceNote}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="bl-td-meta stats-mono-cell">
+                            <div>核实 {entry.incidentsCount} 次</div>
+                            <div className="bl-td-date">{entry.updatedAt}</div>
+                          </td>
+
+                          {isAdmin && (
+                            <td className="col-actions">
+                              <div className="bl-result-side-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => onOpenEditEntry(entry)}
+                                  title="编辑此记录"
+                                >
+                                  <EditIcon />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm btn-danger-ghost"
+                                  onClick={() => handleDeleteWithConfirm(entry)}
+                                  title="删除此记录"
+                                >
+                                  <TrashIcon />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <ul className="bl-roster-list bl-roster-grid">
+                {pagedRosterEntries.map((entry) => {
+                  const severity = getHighestSeverity(entry.tags);
+                  const profileUrl = getSteamProfileUrl(
+                    entry.networkId,
+                    entry.platform
+                  );
+
+                  return (
+                    <li
+                      key={entry.id}
+                      className={`bl-roster-item is-${severity}`}
+                    >
+                      <div className="bl-roster-main">
+                        <div className="bl-result-identity">
+                          <span className="bl-platform-tag">
+                            {entry.platform.toUpperCase()}
                           </span>
-                        );
-                      })}
-                      <span className="bl-meta-chip">
-                        核实 {entry.incidentsCount} 次
-                      </span>
-                      <span className="bl-meta-chip">
-                        更新于 {entry.updatedAt}
-                      </span>
-                    </div>
+                          <code className="bl-id-code">{entry.networkId}</code>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm bl-mini-btn"
+                            title="复制账号 ID"
+                            onClick={() =>
+                              void handleCopyText(
+                                entry.networkId,
+                                `roster-${entry.id}`,
+                                `已复制账号 ID：${entry.networkId}`
+                              )
+                            }
+                          >
+                            {copiedId === `roster-${entry.id}` ? (
+                              <CheckIcon size={13} />
+                            ) : (
+                              <CopyIcon size={13} />
+                            )}
+                          </button>
+                          {profileUrl && (
+                            <a
+                              href={profileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="bl-steam-link"
+                            >
+                              <span>主页</span>
+                              <ExternalLinkIcon size={12} />
+                            </a>
+                          )}
+                        </div>
 
-                    <p className="bl-reason-text">{entry.reason}</p>
-                    {entry.evidenceNote && (
-                      <div className="bl-extra-meta">
-                        <span>备注：{entry.evidenceNote}</span>
+                        <div className="bl-tag-list">
+                          {entry.tags.map((tagId) => {
+                            const meta = BLACKLIST_TAG_MAP[tagId];
+                            if (!meta) {
+                              return null;
+                            }
+                            return (
+                              <span
+                                key={tagId}
+                                className={`bl-tag-badge is-${meta.severity}`}
+                              >
+                                {meta.label}
+                              </span>
+                            );
+                          })}
+                          <span className="bl-meta-chip">
+                            {entry.incidentsCount} 次 · {entry.updatedAt}
+                          </span>
+                        </div>
+
+                        <p className="bl-reason-text">{entry.reason}</p>
+                        {(entry.aliases.length > 0 || entry.evidenceNote) && (
+                          <div className="bl-extra-meta">
+                            {entry.aliases.length > 0 && (
+                              <span>曾用名：{entry.aliases.join(' / ')}</span>
+                            )}
+                            {entry.evidenceNote && (
+                              <span>备注：{entry.evidenceNote}</span>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
 
-                  {isAdmin && (
-                    <div className="bl-result-side-actions">
+                      {isAdmin && (
+                        <div className="bl-result-side-actions">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => onOpenEditEntry(entry)}
+                            title="编辑此记录"
+                          >
+                            <EditIcon />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm btn-danger-ghost"
+                            onClick={() => handleDeleteWithConfirm(entry)}
+                            title="删除此记录"
+                          >
+                            <TrashIcon />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {/* 底部分页条：默认每页 10 条，彻底告别长列表无限下拉 */}
+            <div className="bl-pagination-bar">
+              <div className="bl-pagination-info">
+                <span>
+                  显示第 <strong>{rosterStartIndex}–{rosterEndIndex}</strong> 条，共{' '}
+                  <strong>{filteredEntries.length}</strong> 条
+                </span>
+                <span className="bl-page-size-group">
+                  每页
+                  {([10, 20] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      className={`bl-page-size-btn${rosterPageSize === sz ? ' is-active' : ''}`}
+                      onClick={() => setRosterPageSize(sz)}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                  条
+                </span>
+              </div>
+
+              {totalRosterPages > 1 && (
+                <div className="bl-pagination-controls" role="navigation" aria-label="黑名单分页">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={safeRosterPage <= 1}
+                    onClick={() => setRosterPage((p) => Math.max(1, p - 1))}
+                  >
+                    ‹ 上一页
+                  </button>
+                  <div className="bl-page-nums">
+                    {Array.from(
+                      { length: totalRosterPages },
+                      (_, idx) => idx + 1
+                    ).map((pageNum) => (
                       <button
+                        key={pageNum}
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => onOpenEditEntry(entry)}
-                        title="编辑此记录"
+                        className={`bl-page-num-btn${safeRosterPage === pageNum ? ' is-active' : ''}`}
+                        onClick={() => setRosterPage(pageNum)}
                       >
-                        <EditIcon />
+                        {pageNum}
                       </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm btn-danger-ghost"
-                        onClick={() => handleDeleteWithConfirm(entry)}
-                        title="删除此记录"
-                      >
-                        <TrashIcon />
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={safeRosterPage >= totalRosterPages}
+                    onClick={() =>
+                      setRosterPage((p) => Math.min(totalRosterPages, p + 1))
+                    }
+                  >
+                    下一页 ›
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
         )}
       </div>
     </section>
