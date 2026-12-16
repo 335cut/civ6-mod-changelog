@@ -199,14 +199,19 @@ async function requestStatsJson<T>(
   }
 }
 
+export async function fetchStatsGroups(
+  signal?: AbortSignal
+): Promise<ApiResult<{ groups: StatsGroup[] }>> {
+  return requestStatsJson<{ groups: StatsGroup[] }>('/api/stats/groups', {
+    signal,
+  });
+}
+
 export async function fetchStatsOverview(
   groupId: string,
   signal?: AbortSignal
 ): Promise<ApiResult<StatsOverviewData>> {
-  const query =
-    groupId && groupId !== 'all'
-      ? `?groupId=${encodeURIComponent(groupId)}`
-      : '';
+  const query = `?groupId=${encodeURIComponent(groupId)}`;
   return requestStatsJson<StatsOverviewData>(`/api/stats/overview${query}`, {
     signal,
   });

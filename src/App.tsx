@@ -95,6 +95,7 @@ function syncSectionQueryParam(section: AppSection, clearExtraParams = false) {
     if (section === 'blacklist') {
       url.searchParams.set('tab', 'blacklist');
       url.searchParams.delete('upload');
+      url.searchParams.delete('group');
       if (clearExtraParams) {
         clearBlacklistParams();
       }
@@ -107,6 +108,7 @@ function syncSectionQueryParam(section: AppSection, clearExtraParams = false) {
     } else {
       url.searchParams.delete('tab');
       url.searchParams.delete('upload');
+      url.searchParams.delete('group');
       clearBlacklistParams();
     }
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
