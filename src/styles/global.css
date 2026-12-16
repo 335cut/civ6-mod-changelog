@@ -5098,186 +5098,328 @@ button {
   color: #ffffff;
 }
 
-/* 建造顺序（BUILD ORDER）时间轴 */
-.stats-bo-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-
-.stats-bo-timeline {
+/* 奇观与伟人（WONDERS & GP）双维度筛选 + 等高定高滚动工作台 */
+.stats-wgp-stack {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 540px;
-  overflow-y: auto;
-  padding-right: 4px;
+  gap: 16px;
 }
 
-.stats-bo-item {
+.stats-wgp-filter-card {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stats-wgp-filter-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
+}
+
+.stats-wgp-filter-group {
+  display: flex;
+  align-items: flex-start;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-page);
-  font-size: 0.83rem;
 }
 
-.stats-bo-item.is-wonder {
-  border-color: rgba(245, 158, 11, 0.45);
-  background: rgba(245, 158, 11, 0.06);
+.stats-wgp-filter-label {
+  flex-shrink: 0;
+  min-width: 82px;
+  padding-top: 6px;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--text-muted);
 }
 
-.stats-bo-item.is-capture,
-.stats-bo-item.is-raze {
-  border-color: var(--type-fixed-border);
-  background: var(--type-fixed-bg);
+.stats-wgp-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
 }
 
-.stats-bo-turn {
-  font-family: var(--font-mono);
-  font-weight: 700;
+.stats-wgp-pill-row .filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
   font-size: 0.78rem;
-  min-width: 44px;
-  color: var(--text-primary);
 }
 
-.stats-bo-badge {
-  font-size: 0.72rem;
+.stats-pill-sub {
+  font-size: 0.71rem;
+  opacity: 0.75;
+}
+
+.stats-pill-count {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: var(--radius-pill);
-  min-width: 48px;
-  text-align: center;
   background: var(--bg-muted);
   color: var(--text-secondary);
 }
 
-.stats-bo-badge.is-city {
-  background: var(--type-added-bg);
-  color: var(--type-added-fg);
+.filter-pill.is-active .stats-pill-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: inherit;
 }
 
-.stats-bo-badge.is-district {
-  background: var(--type-changed-bg);
-  color: var(--type-changed-fg);
-}
-
-.stats-bo-badge.is-wonder {
-  background: rgba(245, 158, 11, 0.18);
-  color: #d97706;
-}
-
-.stats-bo-badge.is-gp {
-  background: var(--mod-ss-bg);
-  color: var(--mod-ss-fg);
-}
-
-.stats-bo-badge.is-capture,
-.stats-bo-badge.is-raze {
-  background: var(--type-fixed-bg);
-  color: var(--type-fixed-fg);
-}
-
-.stats-bo-player {
-  border-left: 3px solid var(--accent);
-  padding-left: 8px;
-  color: var(--text-primary);
-  font-size: 0.82rem;
-}
-
-.stats-bo-player em {
-  font-style: normal;
-  color: var(--text-muted);
-  font-size: 0.76rem;
-}
-
-.stats-bo-title {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.stats-bo-detail {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-}
-
-/* 奇观与伟人（WONDERS & GP）双栏总览 */
-.stats-wgp-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
+/* 等高双栏容器：左右卡片底边严格齐平，彻底消除无限拉长与留白 */
 .stats-wgp-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 16px;
+  align-items: stretch;
 }
 
-.stats-wgp-grid .stats-table {
-  white-space: normal;
+.stats-wgp-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.stats-wgp-grid .stats-table th,
-.stats-wgp-grid .stats-table td:first-child {
+.stats-wgp-empty {
+  flex: 1;
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  padding: 20px;
+}
+
+/* 固定黄金高度内滚动框 + 吸顶表头：无论 10 条还是 120 条伟人，始终整洁一屏 */
+.stats-wgp-scroll-box {
+  flex: 1;
+  height: 440px;
+  max-height: 440px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.stats-wgp-table {
   white-space: nowrap;
+}
+
+.stats-wgp-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-subtle);
+  box-shadow: 0 1px 0 var(--border-default);
+}
+
+.stats-wgp-table .col-turn {
+  width: 52px;
+  white-space: nowrap;
+}
+
+.stats-wgp-table .col-gp-cls {
+  width: 92px;
+  white-space: nowrap;
+}
+
+.stats-gp-name-cell {
+  white-space: normal;
+  min-width: 110px;
+  max-width: 210px;
+  word-break: break-word;
+}
+
+.stats-city-cell {
+  color: var(--text-muted);
+  font-size: 0.78rem;
 }
 
 .stats-wonder-name {
   font-weight: 650;
   color: #d97706;
+  white-space: nowrap;
 }
 
 [data-theme='dark'] .stats-wonder-name {
   color: #fbbf24;
 }
 
-.stats-gp-rank-chips {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 8px;
-  margin-bottom: 12px;
+/* 表格内玩家名可点击直接联动筛选（上下紧凑双行，彻底避免窄列触发横向滚动条） */
+.stats-inline-filter-link {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 1.25;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.14s ease;
 }
 
-.stats-gp-rank-card {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-page);
-  padding: 8px 10px;
+.stats-inline-filter-link .stats-sub-cell {
+  margin-left: 0;
 }
 
-.stats-gp-rank-top {
+.stats-inline-filter-link:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+/* 紧凑横向伟人动态排行胶囊条（取代占半屏的大卡片墙） */
+.stats-gp-rank-strip {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
-  font-size: 0.82rem;
+  margin-bottom: 10px;
+}
+
+.stats-gp-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.stats-gp-rank-pill:hover {
+  border-color: var(--accent);
   color: var(--text-primary);
 }
 
-.stats-gp-total {
+.stats-gp-rank-pill.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.stats-gp-rank-num {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.stats-gp-rank-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-gp-rank-val {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
   font-weight: 700;
   color: var(--accent-text);
 }
 
-.stats-gp-rank-sub {
-  margin-top: 3px;
+/* 伟人类型语义徽章：强制单行不折字、可点击直筛该类伟人 */
+.stats-gp-cls-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
   font-size: 0.72rem;
-  color: var(--text-muted);
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: var(--mod-ss-bg);
+  color: var(--mod-ss-fg);
+  cursor: pointer;
+  transition: filter 0.14s ease, transform 0.12s ease;
 }
 
-.stats-gp-cls-pill,
+.stats-gp-cls-pill:hover {
+  filter: brightness(0.95);
+  transform: translateY(-0.5px);
+}
+
+.stats-gp-cls-pill.is-sci {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.3);
+  color: #2563eb;
+}
+
+.stats-gp-cls-pill.is-gold {
+  background: rgba(217, 119, 6, 0.13);
+  border-color: rgba(217, 119, 6, 0.32);
+  color: #b45309;
+}
+
+.stats-gp-cls-pill.is-mil {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.28);
+  color: #dc2626;
+}
+
+.stats-gp-cls-pill.is-prod {
+  background: rgba(234, 88, 12, 0.12);
+  border-color: rgba(234, 88, 12, 0.3);
+  color: #c2410c;
+}
+
+.stats-gp-cls-pill.is-faith {
+  background: rgba(100, 116, 139, 0.14);
+  border-color: rgba(100, 116, 139, 0.32);
+  color: #475569;
+}
+
+.stats-gp-cls-pill.is-cul {
+  background: rgba(147, 51, 234, 0.12);
+  border-color: rgba(147, 51, 234, 0.28);
+  color: #7e22ce;
+}
+
+[data-theme='dark'] .stats-gp-cls-pill.is-sci {
+  color: #93c5fd;
+}
+
+[data-theme='dark'] .stats-gp-cls-pill.is-gold {
+  color: #fcd34d;
+}
+
+[data-theme='dark'] .stats-gp-cls-pill.is-mil {
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .stats-gp-cls-pill.is-prod {
+  color: #fdba74;
+}
+
+[data-theme='dark'] .stats-gp-cls-pill.is-faith {
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .stats-gp-cls-pill.is-cul {
+  color: #d8b4fe;
+}
+
 .stats-ss-pill {
   display: inline-block;
+  white-space: nowrap;
   font-size: 0.73rem;
   font-weight: 600;
   padding: 2px 7px;
@@ -5316,6 +5458,15 @@ button {
 @media (max-width: 960px) {
   .stats-wgp-grid {
     grid-template-columns: 1fr;
+  }
+
+  .stats-wgp-filter-group {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .stats-wgp-filter-label {
+    padding-top: 0;
   }
 }
 
